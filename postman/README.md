@@ -9,6 +9,9 @@ One collection per project. Both frameworks build the same API, so each collecti
 | `ecommerce-nestjs.postman_environment.json` | `baseUrl` = `http://localhost:3101` |
 | `ecommerce-express-live.postman_environment.json` | `baseUrl` = `https://express-ecommerce.azazahamed.com` |
 | `ecommerce-nestjs-live.postman_environment.json` | `baseUrl` = `https://nest-ecommerce.azazahamed.com` |
+| `auth-system.postman_collection.json` | Week 2 requests. Logs in as the seeded `admin@auth.test` |
+| `auth-express.postman_environment.json` | `baseUrl` = `http://localhost:3002` |
+| `auth-nestjs.postman_environment.json` | `baseUrl` = `http://localhost:3102` |
 
 ## Live environments
 
