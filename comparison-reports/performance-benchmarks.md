@@ -2,15 +2,53 @@
 
 Same endpoint, same machine, same data, warm-up first. Compare the two frameworks against each other. Small gaps on a laptop are noise.
 
-**Tool:** k6 or autocannon · **Machine:** _fill in_ · **Node:** 24
+**Tool:** autocannon 8.0.0 · **Machine:** Apple M5 (10 cores, 24 GB), macOS · **Node:** 24.16.0 · **Database:** PostgreSQL 17 in Docker on the same machine
 
-| Project | Endpoint | Framework | Requests/sec | p95 latency | Image size |
-|---|---|---|---|---|---|
-| E-commerce | `GET /products` | Express | | | |
-| E-commerce | `GET /products` | NestJS | | | |
-| Auth | `POST /auth/login` | Express | | | |
-| Auth | `POST /auth/login` | NestJS | | | |
+## E-commerce API (week 1), 30 November 2026
+
+Median of 3 rounds. 50 connections, except login (10). Latency in milliseconds.
+
+| Endpoint | Framework | Requests/sec | p50 | p90 | p99 |
+|---|---|---:|---:|---:|---:|
+| `GET /health` (no database) | Express | **74,404** | 0 | 0 | 1 |
+| | NestJS | 36,377 | 1 | 1 | 2 |
+| `GET /products` (page 1 of 1,000) | Express | **5,439** | 8 | 10 | 12 |
+| | NestJS | 3,775 | 13 | 14 | 16 |
+| `GET /products?q=item&inStock=true&sort=price_asc&page=3` | Express | **4,433** | 11 | 12 | 14 |
+| | NestJS | 3,415 | 14 | 16 | 19 |
+| `GET /products/500` | Express | 10,380 | 4 | 5 | 6 |
+| | NestJS | **11,059** | 4 | 5 | 6 |
+| `POST /auth/login` (10 connections) | Express | 19.3 | 503 | 507 | 656 |
+| | NestJS | 19.1 | 506 | 523 | 1,217 |
+
+No non-2xx responses, errors or timeouts in any of these runs. The three rounds of each test were within 2% of each other, apart from one NestJS filtered-list round (7% lower).
+
+| Docker image (built from each project's `Dockerfile`, arm64) | Express | NestJS |
+|---|---:|---:|
+| Total image | 767 MB | **325 MB** |
+| Production `node_modules` layer | 414 MB | 77 MB |
+
+## What the numbers say
+
+- **Framework overhead is real, but only shows with no I/O.** On `/health`, NestJS handles half as many requests as Express (36k vs 74k req/s). That is the cost of Nest's layers (the router, guards, pipes, interceptors and the exception filter chain) sitting on top of Express. Once a request touches the database, that cost turns into a few milliseconds.
+- **List endpoints: Express is 30 to 45% faster.** The framework gap alone is 1 to 2 ms per request, which can't explain 5 ms of extra p50. So most of the gap is probably in the data layer. One guess is that TypeORM's query builder (`leftJoin` + `addSelect`, then entity hydration) costs more for 20 rows than Prisma's client. Not profiled yet.
+- **Single-row lookup: NestJS is about 6% faster.** That's close to noise. With only one row there's little mapping work, so the extra framework layers and the ORM even out. Not profiled yet.
+- **Login is bcrypt-bound in both.** `bcryptjs` is pure JavaScript with cost 10. One compare takes about 50 ms and blocks the event loop, so each process tops out at about 19 logins/s whatever the framework. At 50 connections, both hit autocannon's 10 s timeout for about 23 requests per 15 s round, because requests just queue up. Fixes for week 2: the native `bcrypt` package (it hashes on the libuv thread pool), or argon2.
+- **Image size: Express is 2.4× larger.** The Express container runs `prisma migrate deploy` when it starts, so the full `prisma` CLI is a production dependency. That pulls in Prisma Studio, `@prisma/dev` (PGlite), `effect` and TypeScript, which make up most of the 337 MB difference in the dependency layer. NestJS runs its migrations with the `typeorm` CLI that ships inside the `typeorm` package. One way to fix it: run migrations from a separate one-off image or job, and keep only `@prisma/client` + `@prisma/adapter-pg` in the app image.
+
+**Bottom line:** for real endpoints, the ORM matters more than the framework. Nothing here is a reason to choose one framework over the other for an API at this scale. Both serve thousands of database-backed requests per second from one process.
 
 ## How each run was done
 
-<!-- command, duration, virtual users, data size -->
+- **Builds:** each app ran as its production build (`npm run build`, then `node dist/server.js` / `node dist/main.js`) with `NODE_ENV=production`. One process each, no cluster. Both servers were running, but only one was under load at a time.
+- **Data:** separate databases `express_bench` and `nest_bench` (the dev databases were not touched), migrated and seeded, plus the same 990 generated products inserted by SQL in each. 1,000 products in 3 categories, then `ANALYZE`. Both APIs returned byte-identical `GET /products` bodies (4,726 bytes).
+- **Load:** `autocannon` through its Node API. For each endpoint and framework, a 5 s warm-up, then three 15 s rounds. The table shows the median round. Read endpoints used 50 connections. Login used 10 connections (the 50-connection run is described above).
+- **Image size:** `docker build` of each project's `Dockerfile`, size from `docker image inspect`.
+- **Caveats:** a laptop, with Postgres in Docker on the same machine, so the network costs nothing and the load generator competes for CPU. Treat the relative gaps as the result, not the absolute numbers.
+
+## Auth system (week 2)
+
+| Endpoint | Framework | Requests/sec | p50 | p99 | Image size |
+|---|---|---:|---:|---:|---:|
+| `POST /auth/login` | Express | | | | |
+| `POST /auth/login` | NestJS | | | | |

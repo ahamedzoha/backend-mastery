@@ -55,7 +55,7 @@ A project counts as done in a framework when it is **built** (every core feature
 | Real-time chat | ☐ built · ☐ tested · ☐ deployed | ☐ built · ☐ tested · ☐ deployed |
 | SaaS + microservices | ☐ built · ☐ tested · ☐ deployed | ☐ built · ☐ tested · ☐ deployed |
 
-Plus: ☐ 4 weekly reports · ☐ 3 comparison reports · ☐ demo
+Plus: ☐ 4 weekly reports (week 1 done) · ☐ 3 comparison reports (week 1 filled in) · ☐ demo
 
 ### Live demos
 
