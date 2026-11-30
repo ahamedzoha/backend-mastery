@@ -4,6 +4,12 @@ import { signToken } from "../lib/auth.js";
 import { prisma } from "../lib/db.js";
 import { AppError } from "../lib/errors.js";
 import { hashPassword, verifyPassword } from "../lib/passwords.js";
+import {
+  issueRefreshToken,
+  revokeAllSessions,
+  revokeSession,
+  rotateRefreshToken,
+} from "../lib/refresh-tokens.js";
 import { requireAuth } from "../middleware/auth.js";
 
 // No role field: Zod drops unknown keys, so nobody can register themselves as ADMIN.
@@ -19,6 +25,8 @@ const loginBody = z.object({
   password: z.string().min(1).max(128),
 });
 
+const refreshBody = z.object({ refreshToken: z.string().min(1).max(200) });
+
 export const authRouter = Router();
 
 authRouter.post("/register", async (req, res) => {
@@ -28,7 +36,8 @@ authRouter.post("/register", async (req, res) => {
   const user = await prisma.user.create({
     data: { email, passwordHash, name },
   });
-  res.status(201).json({ accessToken: signToken(user), user });
+  const refreshToken = await issueRefreshToken(user.id);
+  res.status(201).json({ accessToken: signToken(user), refreshToken, user });
 });
 
 authRouter.post("/login", async (req, res) => {
@@ -48,7 +57,28 @@ authRouter.post("/login", async (req, res) => {
     );
   }
   const { passwordHash: _, ...safeUser } = user;
-  res.json({ accessToken: signToken(user), user: safeUser });
+  // Every login starts a new session (a new token family), so each device can log out on its own.
+  const refreshToken = await issueRefreshToken(user.id);
+  res.json({ accessToken: signToken(user), refreshToken, user: safeUser });
+});
+
+// No bearer token needed: the access token has usually expired by the time a client calls this.
+authRouter.post("/refresh", async (req, res) => {
+  const { refreshToken } = refreshBody.parse(req.body);
+  const { user, refreshToken: next } = await rotateRefreshToken(refreshToken);
+  res.json({ accessToken: signToken(user), refreshToken: next });
+});
+
+// 204 even for an unknown token: logging out twice isn't an error.
+authRouter.post("/logout", async (req, res) => {
+  const { refreshToken } = refreshBody.parse(req.body);
+  await revokeSession(refreshToken);
+  res.status(204).end();
+});
+
+authRouter.post("/logout-all", requireAuth, async (req, res) => {
+  await revokeAllSessions(req.user!.id);
+  res.status(204).end();
 });
 
 authRouter.get("/me", requireAuth, async (req, res) => {

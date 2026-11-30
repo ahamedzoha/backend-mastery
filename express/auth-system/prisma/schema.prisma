@@ -23,4 +23,25 @@ model User {
   emailVerifiedAt DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+  refreshTokens RefreshToken[]
+
+}
+
+// One row per refresh token ever issued. Only the SHA-256 hash is stored, so a leaked
+// database can't be used to log in. Every token from one login shares a familyId:
+// that family is one session (one device).
+model RefreshToken {
+  id        Int       @id @default(autoincrement())
+  tokenHash String    @unique
+  familyId  String
+  userId    Int
+  expiresAt DateTime
+  // Set when the token is used (rotated), logged out, or its family is revoked.
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
 }
