@@ -13,6 +13,11 @@ enum Role {
   ADMIN
 }
 
+enum EmailTokenType {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
 model User {
   id              Int       @id @default(autoincrement())
   email           String    @unique
@@ -24,6 +29,8 @@ model User {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   refreshTokens RefreshToken[]
+  emailTokens   EmailToken[]
+
 
 }
 
@@ -44,4 +51,21 @@ model RefreshToken {
 
   @@index([userId])
   @@index([familyId])
+}
+
+
+// Single-use tokens sent by email (verify address, reset password). Hashed like refresh tokens.
+model EmailToken {
+  id        Int            @id @default(autoincrement())
+  tokenHash String         @unique
+  type      EmailTokenType
+  userId    Int
+  expiresAt DateTime
+  // Set when the token is used, or when a newer token of the same type replaces it.
+  usedAt    DateTime?
+  createdAt DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
 }
