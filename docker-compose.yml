@@ -1,4 +1,4 @@
-# Local development database for all 8 projects.
+# Local development services for all 8 projects: Postgres, plus Mailpit for email.
 # Start: docker compose up -d    Stop: docker compose down
 services:
   postgres:
@@ -15,6 +15,14 @@ services:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
       retries: 10
+
+  # Catches every email the apps send (week 2 auth: verification and password reset).
+  # Apps send to smtp://localhost:1025; read the inbox at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    ports:
+      - "1025:1025"
+      - "8025:8025"
 
 volumes:
   pgdata:

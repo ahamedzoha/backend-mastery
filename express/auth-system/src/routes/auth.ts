@@ -2,6 +2,11 @@ import { Router } from "express";
 import { z } from "zod";
 import { signToken } from "../lib/auth.js";
 import { prisma } from "../lib/db.js";
+import {
+  consumeEmailToken,
+  sendPasswordResetEmail,
+  sendVerificationEmail,
+} from "../lib/email-tokens.js";
 import { AppError } from "../lib/errors.js";
 import { hashPassword, verifyPassword } from "../lib/passwords.js";
 import {
@@ -27,6 +32,19 @@ const loginBody = z.object({
 
 const refreshBody = z.object({ refreshToken: z.string().min(1).max(200) });
 
+const tokenQuery = z.object({ token: z.string().min(1).max(200) });
+
+const forgotBody = z.object({ email: z.email().toLowerCase() });
+
+const resetBody = z.object({
+  token: z.string().min(1).max(200),
+  password: registerBody.shape.password,
+});
+
+// Sending can fail (SMTP down). The account still exists, and the user can ask for a new email.
+const logMailError = (err: unknown) =>
+  console.error("Could not send email:", err);
+
 export const authRouter = Router();
 
 authRouter.post("/register", async (req, res) => {
@@ -37,6 +55,7 @@ authRouter.post("/register", async (req, res) => {
     data: { email, passwordHash, name },
   });
   const refreshToken = await issueRefreshToken(user.id);
+  await sendVerificationEmail(user).catch(logMailError);
   res.status(201).json({ accessToken: signToken(user), refreshToken, user });
 });
 
@@ -78,6 +97,59 @@ authRouter.post("/logout", async (req, res) => {
 
 authRouter.post("/logout-all", requireAuth, async (req, res) => {
   await revokeAllSessions(req.user!.id);
+  res.status(204).end();
+});
+
+// GET, so the link in the email works with a click. Using the token proves the user reads that inbox.
+authRouter.get("/verify-email", async (req, res) => {
+  const { token } = tokenQuery.parse(req.query);
+  const userId = await consumeEmailToken(token, "VERIFY_EMAIL");
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: { emailVerifiedAt: new Date() },
+  });
+  res.json(user);
+});
+
+authRouter.post("/verify-email/resend", requireAuth, async (req, res) => {
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: req.user!.id },
+  });
+  if (user.emailVerifiedAt) {
+    throw new AppError(409, "ALREADY_VERIFIED", "Email is already verified");
+  }
+  await sendVerificationEmail(user);
+  res.status(204).end();
+});
+
+// Always 204, whether or not the email has an account, so this can't be used to find accounts.
+// The email goes out in the background: waiting for SMTP would make "account exists" slower.
+authRouter.post("/forgot-password", async (req, res) => {
+  const { email } = forgotBody.parse(req.body);
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (user) sendPasswordResetEmail(user).catch(logMailError);
+  res.status(204).end();
+});
+
+authRouter.post("/reset-password", async (req, res) => {
+  const { token, password } = resetBody.parse(req.body);
+  // Hash first: argon2 is slow, and the transaction shouldn't hold its locks while it runs.
+  const passwordHash = await hashPassword(password);
+
+  await prisma.$transaction(async (tx) => {
+    const userId = await consumeEmailToken(token, "RESET_PASSWORD", tx);
+    await tx.user.update({ where: { id: userId }, data: { passwordHash } });
+    // The reset link came through the inbox, so the address is proven too.
+    await tx.user.updateMany({
+      where: { id: userId, emailVerifiedAt: null },
+      data: { emailVerifiedAt: new Date() },
+    });
+    // Log out every session: if the password leaked, the attacker's refresh tokens die here.
+    await tx.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  });
   res.status(204).end();
 });
 

@@ -13,6 +13,8 @@ One collection per project. Both frameworks build the same API, so each collecti
 | `auth-express.postman_environment.json` | `baseUrl` = `http://localhost:3002` |
 | `auth-nestjs.postman_environment.json` | `baseUrl` = `http://localhost:3102` |
 
+The auth collection's **Email** folder reads verification and reset emails from Mailpit's API (`mailpitUrl`, default `http://localhost:8025`), so start it with `docker compose up -d` first.
+
 ## Live environments
 
 The two `-live` environments point at the deployed apps (see [Deployment](../README.md#deployment)). The live databases are already seeded, but their admin doesn't use the seed's `admin-password`, which is public in this repo. The real one is kept out of git:

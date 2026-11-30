@@ -109,7 +109,7 @@ Every project is a standalone app with its own `package.json`, tests, `Dockerfil
 docker compose up -d
 ```
 
-This starts PostgreSQL 17 on `localhost:5432` (user `postgres`, password `postgres`) and creates the eight project databases on first run.
+This starts PostgreSQL 17 on `localhost:5432` (user `postgres`, password `postgres`) and creates the eight project databases on first run. It also starts Mailpit, which catches every email the apps send: SMTP on `localhost:1025`, inbox at http://localhost:8025.
 
 ### 2. Run a project
 

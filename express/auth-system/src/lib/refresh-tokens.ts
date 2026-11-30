@@ -1,13 +1,9 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { prisma } from "./db.js";
 import { AppError } from "./errors.js";
+import { hashToken as hash, newToken } from "./secure-tokens.js";
 
 const LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
-
-// The token is 32 random bytes, so a fast hash is enough: there's nothing to brute-force.
-// (Passwords are guessable, which is why they need slow argon2 instead.)
-const hash = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
 
 const invalid = () =>
   new AppError(401, "INVALID_REFRESH_TOKEN", "Refresh token is invalid");
@@ -22,7 +18,8 @@ export async function issueRefreshToken(
   familyId: string = randomUUID(),
   db: Db = prisma,
 ) {
-  const token = randomBytes(32).toString("base64url");
+  const token = newToken();
+
   await db.refreshToken.create({
     data: {
       tokenHash: hash(token),
