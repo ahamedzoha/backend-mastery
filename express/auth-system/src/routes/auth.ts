@@ -8,6 +8,7 @@ import {
   sendVerificationEmail,
 } from "../lib/email-tokens.js";
 import { AppError } from "../lib/errors.js";
+import { loginSucceeded, startLoginAttempt } from "../lib/login-limiter.js";
 import { hashPassword, verifyPassword } from "../lib/passwords.js";
 import {
   issueRefreshToken,
@@ -61,6 +62,18 @@ authRouter.post("/register", async (req, res) => {
 
 authRouter.post("/login", async (req, res) => {
   const { email, password } = loginBody.parse(req.body);
+  // req.ip is the client's address (see TRUST_PROXY in app.ts when running behind a proxy).
+  const ip = req.ip ?? "unknown";
+  const wait = startLoginAttempt(ip, email);
+  if (wait > 0) {
+    // Retry-After tells the client how many seconds until it can try again.
+    res.set("Retry-After", String(wait));
+    throw new AppError(
+      429,
+      "TOO_MANY_ATTEMPTS",
+      "Too many login attempts. Try again later",
+    );
+  }
   const user = await prisma.user.findUnique({
     where: { email },
     omit: { passwordHash: false },
@@ -75,6 +88,7 @@ authRouter.post("/login", async (req, res) => {
       "Email or password is incorrect",
     );
   }
+  loginSucceeded(ip, email);
   const { passwordHash: _, ...safeUser } = user;
   // Every login starts a new session (a new token family), so each device can log out on its own.
   const refreshToken = await issueRefreshToken(user.id);
