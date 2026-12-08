@@ -5,12 +5,14 @@ import { Repository } from 'typeorm';
 import { AppException } from '../common/app.exception.js';
 import { User } from '../users/user.entity.js';
 import { hashPassword, verifyPassword } from './passwords.js';
+import { RefreshTokensService } from './refresh-tokens.service.js';
 
 @Injectable()
 export class AuthService {
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
     private readonly jwt: JwtService,
+    private readonly refreshTokens: RefreshTokensService,
   ) {}
 
   // A taken email hits the unique constraint: 23505, so 409.
@@ -20,7 +22,8 @@ export class AuthService {
     const { passwordHash: _, ...user } = await this.users.save(
       this.users.create({ email, passwordHash, name }),
     );
-    return { accessToken: this.sign(user), user };
+    const refreshToken = await this.refreshTokens.issue(user.id);
+    return { accessToken: this.sign(user), refreshToken, user };
   }
 
   async login(email: string, password: string) {
@@ -41,7 +44,14 @@ export class AuthService {
       );
     }
     const { passwordHash: _, ...safeUser } = user;
-    return { accessToken: this.sign(user), user: safeUser };
+    // Every login starts a new session (a new token family), so each device can log out on its own.
+    const refreshToken = await this.refreshTokens.issue(user.id);
+    return { accessToken: this.sign(user), refreshToken, user: safeUser };
+  }
+
+  async refresh(token: string) {
+    const { user, refreshToken } = await this.refreshTokens.rotate(token);
+    return { accessToken: this.sign(user), refreshToken };
   }
 
   async me(id: number) {
