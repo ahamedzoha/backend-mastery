@@ -4,9 +4,10 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { dataSourceOptions } from './data-source.js';
 import { AuthModule } from './auth/auth.module.js';
+import { AdminModule } from './admin/admin.module.js';
 
 @Module({
-  imports: [TypeOrmModule.forRoot(dataSourceOptions), AuthModule],
+  imports: [TypeOrmModule.forRoot(dataSourceOptions), AuthModule, AdminModule],
   controllers: [AppController],
   providers: [AppService],
 })

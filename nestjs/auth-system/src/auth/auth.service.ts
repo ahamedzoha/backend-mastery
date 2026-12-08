@@ -9,6 +9,7 @@ import { EmailTokensService } from './email-tokens.service.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 import { RefreshToken } from './refresh-token.entity.js';
 import { RefreshTokensService } from './refresh-tokens.service.js';
+import { LoginLimiter } from './login-limiter.js';
 
 @Injectable()
 export class AuthService {
@@ -20,6 +21,7 @@ export class AuthService {
     private readonly refreshTokens: RefreshTokensService,
     private readonly emailTokens: EmailTokensService,
     private readonly dataSource: DataSource,
+    private readonly loginLimiter: LoginLimiter,
   ) {}
 
   // A taken email hits the unique constraint: 23505, so 409.
@@ -36,7 +38,9 @@ export class AuthService {
     return { accessToken: this.sign(user), refreshToken, user };
   }
 
-  async login(email: string, password: string) {
+  async login(email: string, password: string, ip: string) {
+    this.loginLimiter.startAttempt(ip, email);
+
     // passwordHash has select: false, so ask for it explicitly.
     const user = await this.users
       .createQueryBuilder('user')
@@ -53,6 +57,7 @@ export class AuthService {
         'Email or password is incorrect',
       );
     }
+    this.loginLimiter.succeeded(ip, email);
     const { passwordHash: _, ...safeUser } = user;
     // Every login starts a new session (a new token family), so each device can log out on its own.
     const refreshToken = await this.refreshTokens.issue(user.id);
