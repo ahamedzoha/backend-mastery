@@ -16,7 +16,7 @@ Both e-commerce builds return identical responses (the same Postman collection p
 | Real-time (Socket.IO vs gateway) | _Week 3_ | _Week 3_ |
 | Microservices | _Week 4_ | _Week 4_ |
 | Testing setup | Vitest + supertest on `createApp()`, with no server and no database for the smoke tests. Full suite deferred, Postman covers behaviour | Vitest unit specs plus an e2e config. The e2e test boots `AppModule`, so CI needs a Postgres service. Full suite deferred |
-| Lines of code per project | **E-commerce:** 773 (`src` + `schema.prisma`, without seed and generated client) | **E-commerce:** 1,285 (`src`, without seed, migrations, spec and Observe), about 1.7× Express |
+| Lines of code per project | **E-commerce:** 773 (`src` + `schema.prisma`, without seed and generated client)<br>**Auth:** 887 | **E-commerce:** 1,285 (`src`, without seed, migrations, spec and Observe), about 1.7× Express<br>**Auth:** 1,251, about 1.4× Express |
 
 ## Notes per project
 
@@ -45,6 +45,37 @@ Both e-commerce builds return identical responses (the same Postman collection p
 **Verdict for this project.** For a small CRUD API, Express + Prisma gets there faster with about 40% less code. NestJS's extra code is mostly structure (modules, DI, decorators). It pays off when the codebase grows or more people work on it, not at this size.
 
 ### Auth system
+
+**What was the same.** The endpoints, the Zod schemas, the error codes, and every security decision:
+- argon2id with a dummy hash so failed logins take equal time
+- 15-minute access tokens
+- refresh tokens hashed with SHA-256, in families, rotated in a transaction with a conditional update, with reuse revoking the family outside the transaction
+- typed, single-use email tokens
+- a password reset that revokes every session
+- a login limiter that counts attempts before hashing
+
+Both builds pass the same 178 Postman assertions. Five parallel refreshes with one token gave 1 success and 4 rejections, and 20 parallel wrong logins gave 5 × 401 and 15 × 429 in both.
+
+**Where Express was easier**
+- Plain modules with functions. The limiter is a `Map` and a timer at module level, and the transaction helpers take `db = prisma` as a default parameter.
+- Prisma's client-level `omit` hides `passwordHash` everywhere without extra work. `updateMany` returns `count`, and `findUniqueOrThrow` turns into a 404 through the error handler's P2025 mapping.
+- Setting a response header before throwing (`res.set('Retry-After', …)`) is one line in the handler.
+
+**Where NestJS was easier**
+- Reuse across features. `AdminModule` imports `AuthModule` and gets the guards and `RefreshTokensService` injected, instead of importing files across folders.
+- `@UseGuards(AuthGuard, AdminGuard)` on the class protects a whole controller. `@Ip()` and `@Query({ schema })` declare inputs the same way as `@Body`.
+- Lifecycle hooks: `onModuleDestroy` stops the limiter's timer when the app closes, which keeps e2e tests clean.
+- Migrations generated from entity changes (`RefreshTokens`, `EmailTokens`), with the indexes and the `ON DELETE CASCADE` foreign keys included.
+
+**What bit us**
+- *Express:* Prisma 7's `migrate dev` doesn't run `generate`. The `omit` client option made `Prisma.TransactionClient` unusable as a parameter type. An id above the INT maximum came back as a 500 until `idParams` was capped.
+- *NestJS:* a provider that was imported but not listed in `providers` fails at boot, not at compile time. `findOneByOrFail` throws `EntityNotFoundError` (a 500 through our filter). oxlint flagged spreading an entity instance (`no-misused-spread`).
+
+**Known parity gaps:** none new. The week 1 gaps (malformed JSON, the details path for a bad `:id`) still apply.
+
+**Deployment note:** the live apps sit behind Cloudflare and then Coolify's Caddy proxy. Caddy has no `trusted_proxies` configured, so it replaces `X-Forwarded-For` with the Cloudflare edge address. With `TRUST_PROXY=1`, the limiter's per-IP counters are therefore per Cloudflare edge, not per client. Fixing it means setting `trusted_proxies` for Cloudflare's ranges in the shared Caddy config, or reading `CF-Connecting-IP`.
+
+**Verdict for this project.** The gap narrowed. Auth has more real logic per endpoint than CRUD, so Nest's structure is a smaller share of the code (1.4× instead of 1.7×), and its module exports paid off once a second feature (admin) needed the first one's services. Express was still faster to write and easier to debug, and performance was the same.
 
 ### Real-time chat
 

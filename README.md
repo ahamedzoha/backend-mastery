@@ -33,7 +33,7 @@
 | Week | Dates | Project | Express | NestJS | Status |
 |---|---|---|---|---|---|
 | 1 | 19 to 25 Oct | E-commerce API | [`express/ecommerce-api`](express/ecommerce-api) | [`nestjs/ecommerce-api`](nestjs/ecommerce-api) | 🔵 Built and deployed, tests deferred |
-| 2 | 26 Oct to 1 Nov | Authentication system | [`express/auth-system`](express/auth-system) | [`nestjs/auth-system`](nestjs/auth-system) | ⚪ Not started |
+| 2 | 26 Oct to 1 Nov | Authentication system | [`express/auth-system`](express/auth-system) | [`nestjs/auth-system`](nestjs/auth-system) | 🔵 Built and deployed, tests deferred |
 | 3 | 2 to 8 Nov | Real-time chat | [`express/realtime-chat`](express/realtime-chat) | [`nestjs/realtime-chat`](nestjs/realtime-chat) | ⚪ Not started |
 | 4 | 9 to 15 Nov | SaaS platform + microservices | [`express/saas-platform`](express/saas-platform) | [`nestjs/saas-platform`](nestjs/saas-platform) | ⚪ Not started |
 | | **16 Nov** | **Demo** | | | |
@@ -51,18 +51,18 @@ A project counts as done in a framework when it is **built** (every core feature
 | Project | Express | NestJS |
 |---|---|---|
 | E-commerce API | ☑ built · ☐ tested · ☑ deployed | ☑ built · ☐ tested · ☑ deployed |
-| Auth system | ☐ built · ☐ tested · ☐ deployed | ☐ built · ☐ tested · ☐ deployed |
+| Auth system | ☑ built · ☐ tested · ☑ deployed | ☑ built · ☐ tested · ☑ deployed |
 | Real-time chat | ☐ built · ☐ tested · ☐ deployed | ☐ built · ☐ tested · ☐ deployed |
 | SaaS + microservices | ☐ built · ☐ tested · ☐ deployed | ☐ built · ☐ tested · ☐ deployed |
 
-Plus: ☐ 4 weekly reports (week 1 done) · ☐ 3 comparison reports (week 1 filled in) · ☐ demo
+Plus: ☐ 4 weekly reports (weeks 1 and 2 done) · ☐ 3 comparison reports (weeks 1 and 2 filled in) · ☐ demo
 
 ### Live demos
 
 | Project | Express | NestJS |
 |---|---|---|
 | E-commerce API | [express-ecommerce.azazahamed.com](https://express-ecommerce.azazahamed.com/products) | [nest-ecommerce.azazahamed.com](https://nest-ecommerce.azazahamed.com/products) |
-| Auth system | _not deployed yet_ | _not deployed yet_ |
+| Auth system | [express-auth.azazahamed.com](https://express-auth.azazahamed.com/health) | [nest-auth.azazahamed.com](https://nest-auth.azazahamed.com/health) |
 | Real-time chat | _not deployed yet_ | _not deployed yet_ |
 | SaaS + microservices | _not deployed yet_ | _not deployed yet_ |
 
@@ -74,12 +74,12 @@ Plus: ☐ 4 weekly reports (week 1 done) · ☐ 3 comparison reports (week 1 fil
 backend-mastery/
 ├── express/
 │   ├── ecommerce-api/        week 1 · live
-│   ├── auth-system/          week 2
+│   ├── auth-system/          week 2 · live
 │   ├── realtime-chat/        week 3
 │   └── saas-platform/        week 4
 ├── nestjs/
 │   ├── ecommerce-api/        week 1 · live
-│   ├── auth-system/          week 2
+│   ├── auth-system/          week 2 · live
 │   ├── realtime-chat/        week 3
 │   └── saas-platform/        week 4
 ├── comparison-reports/
@@ -88,7 +88,7 @@ backend-mastery/
 │   └── learning-journey.md   weekly reports
 ├── docker/postgres-init.sql  creates one database per project
 ├── postman/                  API collections (one per project) + environments
-├── docker-compose.yml        local Postgres
+├── docker-compose.yml        local Postgres + Mailpit
 └── .github/workflows/ci.yml  lint, test, build for every project
 ```
 
@@ -156,7 +156,7 @@ npm run start:dev    # http://localhost:3101/health
 | Lint | `npm run lint` | `npm run lint` |
 | Build | `npm run build` | `npm run build` |
 | Run the build | `npm start` | `npm run start:prod` |
-| Database migration | `npm run db:migrate` | TypeORM migrations (week 2) |
+| Database migration | `npm run db:migrate`, then `npm run db:generate` | `npm run migration:generate -- src/migrations/Name`, then `npm run migration:run` |
 
 ---
 
@@ -188,10 +188,11 @@ The apps run on Coolify on our own server, in a Coolify project called `backend-
 
 - **Builds:** Coolify clones this repo and builds each app from its own `Dockerfile`. Each app has a base directory such as `/express/ecommerce-api`, a `/health` check and a 384 MB memory limit. HTTPS comes from Coolify's proxy.
 - **Redeploys:** a GitHub webhook tells Coolify about every push to `main`. Each app only redeploys when the push changes its own folder (Coolify **watch paths**, for example `express/ecommerce-api/**`). A push that only touches docs or `postman/` deploys nothing.
-- **Database:** one private PostgreSQL 17 resource, `backend-mastery-db`, with one database per app (`express_ecommerce`, `nest_ecommerce`), the same layout as `docker/postgres-init.sql`. A new project adds its own database there.
-- **Config:** `DATABASE_URL` and `JWT_SECRET` are set per app in Coolify, never in git.
+- **Database:** one private PostgreSQL 17 resource, `backend-mastery-db`, with one database per app (`express_ecommerce`, `nest_ecommerce`, `express_auth`, `nest_auth`), the same layout as `docker/postgres-init.sql`. A new project adds its own database there.
+- **Config:** `DATABASE_URL` and `JWT_SECRET` are set per app in Coolify, never in git. The auth apps also get `PUBLIC_URL` (links in emails) and `TRUST_PROXY=1`. They have no `SMTP_URL`, so they don't send email: each email is replaced by a warning in the log.
 - **Migrations:**
-  - **NestJS:** Coolify runs `npx typeorm migration:run -d dist/data-source.js` as the post-deployment command.
+  - **NestJS e-commerce:** Coolify runs `npx typeorm migration:run -d dist/data-source.js` as the post-deployment command.
+  - **NestJS auth:** the container runs `typeorm migration:run` when it starts, the same pattern as Express.
   - **Express:** the container runs `prisma migrate deploy` when it starts, before the app. If a migration fails, the app never starts, the health check fails and Coolify keeps the old container.
 - **Admin login:** the live databases were seeded, then the admin's password was replaced, since the seed's password is public here.
 
