@@ -6,6 +6,8 @@ export class AppException extends HttpException {
     status: number,
     readonly code: string,
     message: string = code,
+    // Extra response headers, e.g. Retry-After on a 429. The exception filter sets them.
+    readonly headers: Record<string, string> = {},
   ) {
     super(message, status);
   }

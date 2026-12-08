@@ -10,6 +10,7 @@ import { RefreshTokensService } from './refresh-tokens.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { EmailToken } from './email-token.entity.js';
 import { EmailTokensService } from './email-tokens.service.js';
+import { LoginLimiter } from './login-limiter.js';
 
 @Module({
   imports: [
@@ -34,10 +35,12 @@ import { EmailTokensService } from './email-tokens.service.js';
     RefreshTokensService,
     EmailTokensService,
     MailService,
+    LoginLimiter,
     AuthGuard,
     AdminGuard,
   ],
-  // Modules that import AuthModule can put AuthGuard on their routes (it needs JwtService).
-  exports: [AuthGuard, AdminGuard, JwtModule],
+  // Modules that import AuthModule can put AuthGuard on their routes (it needs JwtService),
+  // and AdminModule uses RefreshTokensService to force a logout.
+  exports: [AuthGuard, AdminGuard, JwtModule, RefreshTokensService],
 })
 export class AuthModule {}

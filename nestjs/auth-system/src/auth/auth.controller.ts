@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  Ip,
   Post,
   Query,
   UseGuards,
@@ -51,8 +52,12 @@ export class AuthController {
   // Logging in doesn't create anything, so 200 rather than POST's default 201.
   @Post('login')
   @HttpCode(200)
-  login(@Body({ schema: loginBody }) body: z.infer<typeof loginBody>) {
-    return this.auth.login(body.email, body.password);
+  // @Ip() is req.ip: the client's address (see TRUST_PROXY in main.ts when running behind a proxy).
+  login(
+    @Body({ schema: loginBody }) body: z.infer<typeof loginBody>,
+    @Ip() ip: string,
+  ) {
+    return this.auth.login(body.email, body.password, ip);
   }
 
   // No bearer token needed: the access token has usually expired by the time a client calls this.

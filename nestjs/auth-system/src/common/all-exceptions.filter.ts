@@ -42,6 +42,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return send(400, { code: 'VALIDATION', details: exception.issues });
     }
     if (exception instanceof AppException) {
+      res.set(exception.headers);
       return send(exception.getStatus(), {
         code: exception.code,
         message: exception.message,
