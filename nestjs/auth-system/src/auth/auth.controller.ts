@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
@@ -26,6 +27,14 @@ const loginBody = z.object({
 });
 
 const refreshBody = z.object({ refreshToken: z.string().min(1).max(200) });
+const tokenQuery = z.object({ token: z.string().min(1).max(200) });
+
+const forgotBody = z.object({ email: z.email().toLowerCase() });
+
+const resetBody = z.object({
+  token: z.string().min(1).max(200),
+  password: registerBody.shape.password,
+});
 
 @Controller('auth')
 export class AuthController {
@@ -67,6 +76,38 @@ export class AuthController {
   @UseGuards(AuthGuard)
   async logoutAll(@CurrentUser() user: AuthUser) {
     await this.refreshTokens.revokeAll(user.id);
+  }
+
+  // GET, so the link in the email works with a click.
+  @Get('verify-email')
+  verifyEmail(
+    @Query({ schema: tokenQuery }) query: z.infer<typeof tokenQuery>,
+  ) {
+    return this.auth.verifyEmail(query.token);
+  }
+
+  @Post('verify-email/resend')
+  @HttpCode(204)
+  @UseGuards(AuthGuard)
+  async resendVerification(@CurrentUser() user: AuthUser) {
+    await this.auth.resendVerification(user.id);
+  }
+
+  // Always 204, whether or not the email has an account, so this can't be used to find accounts.
+  @Post('forgot-password')
+  @HttpCode(204)
+  async forgotPassword(
+    @Body({ schema: forgotBody }) body: z.infer<typeof forgotBody>,
+  ) {
+    await this.auth.forgotPassword(body.email);
+  }
+
+  @Post('reset-password')
+  @HttpCode(204)
+  async resetPassword(
+    @Body({ schema: resetBody }) body: z.infer<typeof resetBody>,
+  ) {
+    await this.auth.resetPassword(body.token, body.password);
   }
 
   @Get('me')
