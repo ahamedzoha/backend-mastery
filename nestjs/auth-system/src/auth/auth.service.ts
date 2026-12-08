@@ -1,18 +1,25 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, IsNull, Repository } from 'typeorm';
 import { AppException } from '../common/app.exception.js';
 import { User } from '../users/user.entity.js';
+import { EmailTokenType } from './email-token.entity.js';
+import { EmailTokensService } from './email-tokens.service.js';
 import { hashPassword, verifyPassword } from './passwords.js';
+import { RefreshToken } from './refresh-token.entity.js';
 import { RefreshTokensService } from './refresh-tokens.service.js';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger('Auth');
+
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
     private readonly jwt: JwtService,
     private readonly refreshTokens: RefreshTokensService,
+    private readonly emailTokens: EmailTokensService,
+    private readonly dataSource: DataSource,
   ) {}
 
   // A taken email hits the unique constraint: 23505, so 409.
@@ -23,6 +30,9 @@ export class AuthService {
       this.users.create({ email, passwordHash, name }),
     );
     const refreshToken = await this.refreshTokens.issue(user.id);
+    await this.emailTokens
+      .sendVerificationEmail(user)
+      .catch((err) => this.logMailError(err));
     return { accessToken: this.sign(user), refreshToken, user };
   }
 
@@ -54,6 +64,66 @@ export class AuthService {
     return { accessToken: this.sign(user), refreshToken };
   }
 
+  // Using the token proves the user reads that inbox.
+  async verifyEmail(token: string) {
+    const userId = await this.emailTokens.consume(
+      token,
+      EmailTokenType.VERIFY_EMAIL,
+    );
+    await this.users.update(userId, { emailVerifiedAt: new Date() });
+    return this.users.findOneByOrFail({ id: userId });
+  }
+
+  async resendVerification(userId: number) {
+    const user = await this.users.findOneBy({ id: userId });
+    if (!user) throw new AppException(404, 'NOT_FOUND', 'User not found');
+    if (user.emailVerifiedAt) {
+      throw new AppException(
+        409,
+        'ALREADY_VERIFIED',
+        'Email is already verified',
+      );
+    }
+    await this.emailTokens.sendVerificationEmail(user);
+  }
+
+  // Returns before the email is sent: waiting for SMTP would make "account exists" slower,
+  // and the response must not reveal which emails have accounts.
+  async forgotPassword(email: string) {
+    const user = await this.users.findOneBy({ email });
+    if (user) {
+      void this.emailTokens
+        .sendPasswordResetEmail(user)
+        .catch((err) => this.logMailError(err));
+    }
+  }
+
+  async resetPassword(token: string, password: string) {
+    // Hash first: argon2 is slow, and the transaction shouldn't hold its locks while it runs.
+    const passwordHash = await hashPassword(password);
+
+    await this.dataSource.transaction(async (manager) => {
+      const userId = await this.emailTokens.consume(
+        token,
+        EmailTokenType.RESET_PASSWORD,
+        manager,
+      );
+      await manager.update(User, { id: userId }, { passwordHash });
+      // The reset link came through the inbox, so the address is proven too.
+      await manager.update(
+        User,
+        { id: userId, emailVerifiedAt: IsNull() },
+        { emailVerifiedAt: new Date() },
+      );
+      // Log out every session: if the password leaked, the attacker's refresh tokens die here.
+      await manager.update(
+        RefreshToken,
+        { userId, revokedAt: IsNull() },
+        { revokedAt: new Date() },
+      );
+    });
+  }
+
   async me(id: number) {
     const user = await this.users.findOneBy({ id });
     if (!user) throw new AppException(404, 'NOT_FOUND', 'User not found');
@@ -62,5 +132,10 @@ export class AuthService {
 
   private sign(user: Pick<User, 'id' | 'role'>) {
     return this.jwt.sign({ sub: String(user.id), role: user.role });
+  }
+
+  // Sending can fail (SMTP down). The account still exists, and the user can ask for a new email.
+  private logMailError(err: unknown) {
+    this.logger.error('Could not send email', err);
   }
 }

@@ -7,10 +7,13 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { RefreshToken } from './refresh-token.entity.js';
 import { RefreshTokensService } from './refresh-tokens.service.js';
+import { MailService } from '../mail/mail.service.js';
+import { EmailToken } from './email-token.entity.js';
+import { EmailTokensService } from './email-tokens.service.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, RefreshToken]),
+    TypeOrmModule.forFeature([User, RefreshToken, EmailToken]),
     // registerAsync runs the factory at startup, after .env is loaded, and fails fast without a secret.
     JwtModule.registerAsync({
       useFactory: () => {
@@ -26,7 +29,14 @@ import { RefreshTokensService } from './refresh-tokens.service.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, RefreshTokensService, AuthGuard, AdminGuard],
+  providers: [
+    AuthService,
+    RefreshTokensService,
+    EmailTokensService,
+    MailService,
+    AuthGuard,
+    AdminGuard,
+  ],
   // Modules that import AuthModule can put AuthGuard on their routes (it needs JwtService).
   exports: [AuthGuard, AdminGuard, JwtModule],
 })
