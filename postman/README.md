@@ -12,6 +12,8 @@ One collection per project. Both frameworks build the same API, so each collecti
 | `auth-system.postman_collection.json` | Week 2 requests. Logs in as the seeded `admin@auth.test` |
 | `auth-express.postman_environment.json` | `baseUrl` = `http://localhost:3002` |
 | `auth-nestjs.postman_environment.json` | `baseUrl` = `http://localhost:3102` |
+| `auth-express-live.postman_environment.json` | `baseUrl` = `https://express-auth.azazahamed.com` |
+| `auth-nestjs-live.postman_environment.json` | `baseUrl` = `https://nest-auth.azazahamed.com` |
 
 The auth collection's **Email** folder reads verification and reset emails from Mailpit's API (`mailpitUrl`, default `http://localhost:8025`), so start it with `docker compose up -d` first.
 
@@ -19,10 +21,12 @@ The auth collection's **Rate limiting** folder counts against the server's per-I
 
 ## Live environments
 
-The two `-live` environments point at the deployed apps (see [Deployment](../README.md#deployment)). The live databases are already seeded, but their admin doesn't use the seed's `admin-password`, which is public in this repo. The real one is kept out of git:
+The `-live` environments point at the deployed apps (see [Deployment](../README.md#deployment)). The live databases are already seeded, but their admin doesn't use the seed's `admin-password`, which is public in this repo. The real one is kept out of git:
 
 1. Import the environment, open it, and paste the live admin password into the **Current value** of `adminPassword`. Postman keeps current values on your machine and never exports them.
 2. Leave **Initial value** empty, so the password never ends up in an export.
+
+The live auth apps have no SMTP server, so they don't send email (they log a warning instead). Against them, skip the auth collection's **Email** folder. Everything else runs, and its **Cleanup** folder deletes the user the run registered.
 
 Running the whole collection against a live environment is safe: the **Cleanup** folder deletes what the run created. The run still leaves its customer accounts behind, and one cancelled order per run, because no endpoint deletes them.
 

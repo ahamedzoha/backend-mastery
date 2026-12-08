@@ -48,7 +48,21 @@ No non-2xx responses, errors or timeouts in any of these runs. The three rounds 
 
 ## Auth system (week 2)
 
-| Endpoint | Framework | Requests/sec | p50 | p99 | Image size |
+8 December 2026, same machine and method as week 1: production builds, one process each, median of 3 × 15 s rounds after a 5 s warm-up. Separate databases (`bench_express`, `bench_nest`), seeded with the admin only.
+
+| Endpoint | Framework | Requests/sec | p50 | p90 | p99 |
 |---|---|---:|---:|---:|---:|
-| `POST /auth/login` | Express | | | | |
-| `POST /auth/login` | NestJS | | | | |
+| `POST /auth/login` (10 connections) | Express | 280 | 35 | 40 | 45 |
+| | NestJS | 279 | 35 | 40 | 49 |
+| `GET /auth/me` (50 connections) | Express | 14,262 | 3 | 4 | 5 |
+| | NestJS | **15,169** | 3 | 3 | 4 |
+
+| Docker image (arm64) | Express | NestJS |
+|---|---:|---:|
+| Total image | 773 MB | **328 MB** |
+| Production `node_modules` layer | 419 MB | 80 MB |
+
+- **argon2 made login about 14× faster than week 1's bcryptjs:** 280 against 19 logins/s, at much stricter settings (argon2id with 19 MiB, against bcrypt cost 10). The `argon2` package hashes on libuv's thread pool, so the hashes run in parallel instead of blocking the event loop. Login is now limited by CPU and the thread pool (4 threads by default), not by the framework, and the two are equal.
+- **`/auth/me` is close.** It verifies a JWT and looks up a user by primary key. NestJS is 6% faster, the same pattern as week 1's single-product lookup.
+- **Login had a few 429s under load (19 in Express and 5 in NestJS, out of about 4,200 requests in the median round):** 10 parallel logins for the same account from one IP can briefly have more than 5 attempts in flight. The limiter counts an attempt before argon2 and only clears it on success, which is what stops parallel guessing. A real user never has 5 logins in flight. The rates above include those responses, which are under 0.5% of the total.
+- **Image size is unchanged from week 1** (773 MB against 328 MB), for the same reason: the Prisma CLI ships in the Express image to run `prisma migrate deploy` on start.
