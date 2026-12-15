@@ -56,6 +56,31 @@ Planned for one week, built from 30 November to 8 December: Express first (four 
 
 ## Week 3 · 2 to 8 Nov · real-time chat
 
+Planned for 2 to 8 November, built on 15 December. **Claude built this week end to end at my request** (both apps, the smoke client, the Postman collection, the deploys, and these notes), so the strengths and challenges below come from that build, not from my own hands-on work. I'll go through the code and add my own take.
+
+Both apps implement the same Socket.IO protocol: `room:join` (returns the last 50 messages and who is online), `room:leave`, `message:send`, and the broadcasts `message:new`, `user:joined` and `user:left`. Each client event gets an ack in the HTTP error shape. There are no users in the chat apps: they verify the week 2 access tokens with the auth service's `JWT_SECRET`, and fetch display names from its `/auth/me` once per connection. Both pass the same 36-check Socket.IO smoke client (`tools/chat-smoke`) and the same Postman collection for the HTTP side (43 assertions), locally and live. File sharing was left out.
+
+**Express.js**
+
+- Strengths: Socket.IO is Express's natural partner: one `createServer`, Express for the routes, Socket.IO on the same port, and `io.use` for handshake auth. The whole real-time side is one readable file (`realtime/socket.ts`) plus a presence class. A small `handle()` helper gives every event validation and an ack in the HTTP error shape.
+- Challenges: no built-in place for the protocol, so event names, payload schemas and the ack shape are conventions written down in a comment and the README. The live databases weren't seeded (migrations run on deploy, seeds don't), so the `general` and `random` rooms were created through the API.
+- Key learnings: authenticate once at the handshake (`io.use`) and keep the user on `socket.data`. Presence has to count sockets per user, or a second tab announces a second join. A socket can outlive its 15-minute access token, so sends check the token's `exp` and tell the client to reconnect. Save, then broadcast, so history and the live stream agree.
+
+**NestJS**
+
+- Strengths: `@WebSocketGateway` with no port shares the HTTP server. `@SubscribeMessage` handlers return the ack, so there's no callback plumbing. Presence is a provider, so the gateway and `GET /rooms` get the same instance by injection instead of importing a module-level object. The REST side reused the week 2 guard pattern unchanged.
+- Challenges: Nest's own WebSocket error path (`WsException` and exception filters for gateways) has a different shape from the HTTP filter, so the gateway wraps handlers in an `ack()` helper to match Express exactly. Handshake auth isn't a gateway decorator: it's Socket.IO middleware registered in `afterInit`. Guards on `@SubscribeMessage` would only run per event, after the connection is already open.
+- Key learnings: the gateway lifecycle hooks (`afterInit`, `handleDisconnect`), `@WebSocketServer()` for broadcasting, and that `@nestjs/platform-socket.io` makes the IoAdapter the default with no setup in `main.ts`.
+
+**Framework comparison** (details in [architecture-comparison.md](architecture-comparison.md#real-time-chat) and [performance-benchmarks.md](performance-benchmarks.md#real-time-chat-week-3))
+
+- Development speed: close. Both apps took the same shape, and the gateway was barely more code than `socket.ts`.
+- Code size: 537 lines in Express against 781 in NestJS (1.45×), in line with week 2 (1.4×).
+- Developer experience: Express's Socket.IO code reads top to bottom. In Nest, the decorators make the event list obvious at a glance, but making errors match Express took custom code.
+- Performance: with 100 clients in one room and every message saved to Postgres, Express sent 2,621 messages/s (262k deliveries/s) against Nest's 2,281 (15% fewer). p50 latency is 1.7 ms against 1.9 ms. Images are 771 MB against 328 MB, the same gap as before.
+
+**Next week focus:** the SaaS platform with microservices. The chat app already calls the auth service over HTTP for profiles, a first taste of service-to-service calls. Week 4 adds a message transport (NestJS microservices against a hand-rolled Express equivalent) and probably Redis, which would also lift this week's single-process limits on presence and the login limiter.
+
 ## Week 4 · 9 to 15 Nov · SaaS + microservices
 
 ## When I would pick each framework

@@ -13,10 +13,10 @@ Both e-commerce builds return identical responses (the same Postman collection p
 | Error handling | `AppError` class plus one error middleware that maps `ZodError`, `AppError` and Prisma codes (`P2002`, `P2025`) to `{ error: { code, message } }`. Express 5 forwards async errors on its own | `AppException extends HttpException`, plus one global `@Catch()` filter that maps the same cases. It reads raw Postgres codes (`23505`, `23503`) from TypeORM's `QueryFailedError` |
 | Data access (Prisma vs TypeORM) | Schema-first: `schema.prisma` produces the migrations and a generated, fully typed client. Plain object queries (`findMany({ where, include })`). It skips `undefined` filters, so optional filters cost nothing | Code-first: decorated entity classes, with migrations generated from the entity diff. The repository API covers simple cases. Filtered lists and joins with partial selects need the query builder, because TypeORM 1.x throws on `undefined` in `where` |
 | Auth (middleware vs guards) | `requireAuth` / `requireAdmin` middleware sets `req.user`, with a global type augmentation of `Express.Request`. Applied per route or with `router.use(requireAuth)` | `AuthGuard` / `AdminGuard` implement `CanActivate`, applied with `@UseGuards(...)`. A `@CurrentUser()` param decorator replaces `req.user!` |
-| Real-time (Socket.IO vs gateway) | _Week 3_ | _Week 3_ |
+| Real-time (Socket.IO vs gateway) | `new Server(httpServer)` next to Express on one port. `io.use` authenticates the handshake, and `socket.on(event, (payload, ack) => …)` handles events through a small `handle()` helper (validation + ack in the HTTP error shape). Presence is a module-level object | `@WebSocketGateway` sharing the HTTP port. Handshake auth is Socket.IO middleware registered in `afterInit`. `@SubscribeMessage` handlers return the ack. Presence is a singleton provider injected into the gateway and the rooms service |
 | Microservices | _Week 4_ | _Week 4_ |
 | Testing setup | Vitest + supertest on `createApp()`, with no server and no database for the smoke tests. Full suite deferred, Postman covers behaviour | Vitest unit specs plus an e2e config. The e2e test boots `AppModule`, so CI needs a Postgres service. Full suite deferred |
-| Lines of code per project | **E-commerce:** 773 (`src` + `schema.prisma`, without seed and generated client)<br>**Auth:** 887 | **E-commerce:** 1,285 (`src`, without seed, migrations, spec and Observe), about 1.7× Express<br>**Auth:** 1,251, about 1.4× Express |
+| Lines of code per project | **E-commerce:** 773 (`src` + `schema.prisma`, without seed and generated client)<br>**Auth:** 887<br>**Chat:** 537 | **E-commerce:** 1,285 (`src`, without seed, migrations, spec and Observe), about 1.7× Express<br>**Auth:** 1,251, about 1.4× Express<br>**Chat:** 781, about 1.45× Express |
 
 ## Notes per project
 
@@ -78,5 +78,31 @@ Both builds pass the same 178 Postman assertions. Five parallel refreshes with o
 **Verdict for this project.** The gap narrowed. Auth has more real logic per endpoint than CRUD, so Nest's structure is a smaller share of the code (1.4× instead of 1.7×), and its module exports paid off once a second feature (admin) needed the first one's services. Express was still faster to write and easier to debug, and performance was the same.
 
 ### Real-time chat
+
+**What was the same.** The protocol (event names, payloads, the ack shape and the error codes), the HTTP routes, the in-memory presence logic (word for word, as a class in Express and a provider in Nest), the schema (rooms, and messages with an index on `roomId, id`), and the auth model:
+- the chat apps have no users of their own
+- they verify the week 2 access tokens with the auth service's `JWT_SECRET`
+- they fetch display names once per connection from `AUTH_URL/auth/me`
+
+One smoke client (`tools/chat-smoke`, 36 checks with real sockets) and one Postman collection (43 assertions) pass against both, locally and live.
+
+**Where Express was easier**
+- Wiring: one HTTP server, `attachSocketServer(server)`, done. The handshake middleware, the handlers and the disconnect logic sit in one file you read top to bottom.
+- Acks are plain callbacks, so making them identical to the HTTP error shape was a ten-line helper.
+
+**Where NestJS was easier**
+- The gateway class lists every event as a decorated method, which makes the protocol easy to see.
+- Sharing state: `PresenceService` is injected into both the gateway and the REST `RoomsService` (for `online` counts), with no module-level singleton to import.
+- The REST side reused the week 2 pieces (guards, `@CurrentUser`, `AppException`, the filter) with no changes.
+
+**What bit us**
+- *Both:* production deploys run migrations but not seeds, so the live `general` and `random` rooms had to be created through `POST /rooms`.
+- *NestJS:* gateway errors have their own path (`WsException`, WebSocket exception filters) with a different shape, so the handlers wrap their work in an `ack()` helper to stay identical to Express. Handshake auth has to be Socket.IO middleware in `afterInit`: guards on `@SubscribeMessage` would only run per event, after the connection was already accepted.
+
+**Known parity gaps:** none found. The week 1 gaps (malformed JSON, the details path for a bad `:id`) still apply to the HTTP side.
+
+**Scaling note:** presence and broadcasts are per process. A second instance would need the Socket.IO Redis adapter for broadcasts, and a shared store for presence. This is the same limit as week 2's login limiter.
+
+**Verdict for this project.** A tie, with a different flavour in each. Express plus Socket.IO is the most direct way to build this, and it was 15% faster under fan-out load. Nest's gateway gives the protocol a clear home and makes shared state easy to inject, but matching Express's error contract took custom code. For a small team, either is fine. As the protocol grows, Nest's structure helps more.
 
 ### SaaS platform + microservices
