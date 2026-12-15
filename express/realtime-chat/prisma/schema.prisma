@@ -1,0 +1,34 @@
+// Prisma 7: the client is generated into src/ so tsc compiles it with the app.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Users live in the week 2 auth service, not here: rooms and messages store its user ids.
+model Room {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  // Auth-service id of the user who created the room (null for seeded rooms).
+  createdBy Int?
+  createdAt DateTime  @default(now())
+  messages  Message[]
+}
+
+model Message {
+  id       Int    @id @default(autoincrement())
+  roomId   Int
+  userId   Int
+  // Copied from the auth service when the message is sent, so history needs no lookup.
+  userName String
+  text     String
+  createdAt DateTime @default(now())
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  // History reads "the newest N messages of a room": roomId first, then id.
+  @@index([roomId, id])
+}
