@@ -1,0 +1,13 @@
+{
+  "name": "chat-smoke",
+  "private": true,
+  "description": "Socket.IO behaviour check for the week 3 chat apps (Express and NestJS)",
+  "type": "module",
+  "scripts": {
+    "express": "node smoke.mjs http://localhost:3003 http://localhost:3002",
+    "nest": "node smoke.mjs http://localhost:3103 http://localhost:3102"
+  },
+  "dependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}

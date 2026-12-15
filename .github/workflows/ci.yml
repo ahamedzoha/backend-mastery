@@ -33,6 +33,7 @@ jobs:
           - nestjs/ecommerce-api
           - express/auth-system
           - nestjs/auth-system
+          - express/realtime-chat
           # Add each project here when it is scaffolded.
     defaults:
       run:
