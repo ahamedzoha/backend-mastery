@@ -66,3 +66,26 @@ No non-2xx responses, errors or timeouts in any of these runs. The three rounds 
 - **`/auth/me` is close.** It verifies a JWT and looks up a user by primary key. NestJS is 6% faster, the same pattern as week 1's single-product lookup.
 - **Login had a few 429s under load (19 in Express and 5 in NestJS, out of about 4,200 requests in the median round):** 10 parallel logins for the same account from one IP can briefly have more than 5 attempts in flight. The limiter counts an attempt before argon2 and only clears it on success, which is what stops parallel guessing. A real user never has 5 logins in flight. The rates above include those responses, which are under 0.5% of the total.
 - **Image size is unchanged from week 1** (773 MB against 328 MB), for the same reason: the Prisma CLI ships in the Express image to run `prisma migrate deploy` on start.
+
+## Real-time chat (week 3)
+
+15 December 2026, same machine. Production builds (`NODE_ENV=production`), one process each, separate databases (`chat_express`, `chat_nest`). Every message is saved to Postgres before it is broadcast. The load client is one Node process with `socket.io-client` 4.8.4 over WebSocket.
+
+**Setup:** 100 listening sockets and 10 sending sockets, all joined to `general`.
+- **Latency:** one sender sends 300 messages one at a time, each waiting for its ack. Each delivery's time is measured from send to receipt, across all 100 listeners (30,000 samples).
+- **Throughput:** the 10 senders send as fast as their acks come back, for 10 s, after a 10 s warm-up. The table shows the median of 3 rounds.
+
+| Framework | Messages/s | Deliveries/s (× 100 listeners) | Latency p50 | p90 | p99 |
+|---|---:|---:|---:|---:|---:|
+| Express | **2,621** | **262,090** | **1.7 ms** | 2.3 ms | 2.7 ms |
+| NestJS | 2,281 | 228,130 | 1.9 ms | 2.6 ms | 3.3 ms |
+
+The rounds were within 4% of each other (Express 2,582 to 2,681, NestJS 2,269 to 2,289).
+
+| Docker image (arm64) | Express | NestJS |
+|---|---:|---:|
+| Total image | 771 MB | **328 MB** |
+
+- **Express handles about 15% more messages.** Each message pays for a validation, an insert and a broadcast. Nest adds its gateway layer (decorator-based dispatch, parameter resolution) on every event, so the gap looks like the week 1 `/health` overhead, diluted by the database write.
+- **Latency is low in both, for 100 clients on one machine.** Fan-out to 100 sockets costs about 2 ms. The load client competes with the server for CPU, so treat the absolute numbers as a lower bound for this hardware and the relative gap as the result.
+- **One process holds all of this.** Socket.IO keeps rooms in memory. Scaling out needs the Redis adapter, and the throughput would then also depend on Redis.

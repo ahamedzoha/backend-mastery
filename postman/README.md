@@ -14,8 +14,15 @@ One collection per project. Both frameworks build the same API, so each collecti
 | `auth-nestjs.postman_environment.json` | `baseUrl` = `http://localhost:3102` |
 | `auth-express-live.postman_environment.json` | `baseUrl` = `https://express-auth.azazahamed.com` |
 | `auth-nestjs-live.postman_environment.json` | `baseUrl` = `https://nest-auth.azazahamed.com` |
+| `realtime-chat.postman_collection.json` | Week 3, HTTP side (rooms, history). Gets tokens from the auth service (`authUrl`) |
+| `chat-express.postman_environment.json` | `baseUrl` = `http://localhost:3003`, `authUrl` = `http://localhost:3002` |
+| `chat-nestjs.postman_environment.json` | `baseUrl` = `http://localhost:3103`, `authUrl` = `http://localhost:3102` |
+| `chat-express-live.postman_environment.json` | `baseUrl` = `https://express-chat.azazahamed.com`, `authUrl` = `https://express-auth.azazahamed.com` |
+| `chat-nestjs-live.postman_environment.json` | `baseUrl` = `https://nest-chat.azazahamed.com`, `authUrl` = `https://nest-auth.azazahamed.com` |
 
 The auth collection's **Email** folder reads verification and reset emails from Mailpit's API (`mailpitUrl`, default `http://localhost:8025`), so start it with `docker compose up -d` first.
+
+The chat collection covers only HTTP: newman can't drive Socket.IO, and Postman doesn't export Socket.IO requests in v2.1 collections. For the real-time side, run `node tools/chat-smoke/smoke.mjs <chatUrl> <authUrl>` (36 checks, cleans up after itself when `ADMIN_PASSWORD` is right).
 
 The auth collection's **Rate limiting** folder counts against the server's per-IP login limit (100 failed logins per 15 minutes), so after about 12 runs within 15 minutes, restart the server to reset the limit.
 
