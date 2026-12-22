@@ -13,6 +13,8 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
+# The demo page (served with useStaticAssets).
+COPY public ./public
 USER node
 EXPOSE 3103
 # Apply pending migrations (compiled into dist/migrations), then start the app. If a migration

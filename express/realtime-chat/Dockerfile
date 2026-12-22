@@ -18,6 +18,8 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY prisma.config.ts ./
 COPY prisma ./prisma
 COPY --from=build /app/dist ./dist
+# The demo page (served by express.static).
+COPY public ./public
 USER node
 EXPOSE 3003
 # Apply pending migrations, then start the app. If a migration fails, the app

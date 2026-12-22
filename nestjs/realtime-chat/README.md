@@ -4,6 +4,8 @@
 
 Live at **https://nest-chat.azazahamed.com** (tokens from https://nest-auth.azazahamed.com).
 
+**Demo page:** open the app's root URL in a browser (served with `useStaticAssets` from `public/`, an identical copy of the Express app's page). `GET /client-config` tells the page its framework, auth URL and the other framework's demo (`PEER_DEMO_URL`).
+
 The same chat as [`express/realtime-chat`](../../express/realtime-chat): the same events, acks, error codes and HTTP routes. The protocol is documented in the [Express README](../../express/realtime-chat/README.md#protocol). Tokens come from the week 2 auth service ([`nestjs/auth-system`](../auth-system)), verified with the same `JWT_SECRET`.
 
 ## Run it
@@ -44,6 +46,7 @@ src/
 ├── common/                     AppException, exception filter, validation
 ├── migrations/                 Init
 └── seed.ts
+public/                         demo page, identical to express/realtime-chat/public (check with diff -r)
 ```
 
 ## How it maps to Express

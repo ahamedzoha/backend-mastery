@@ -31,4 +31,13 @@ describe('app', () => {
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe('UNAUTHENTICATED');
   });
+
+  it('serves the demo page and its config', async () => {
+    const page = await request(app).get('/');
+    expect(page.status).toBe(200);
+    expect(page.text).toContain('/socket.io/socket.io.js');
+    const config = await request(app).get('/client-config');
+    expect(config.body.framework).toBe('Express');
+    expect(config.body.authUrl).toMatch(/^https?:\/\//);
+  });
 });

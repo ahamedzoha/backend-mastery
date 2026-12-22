@@ -4,6 +4,8 @@
 
 Live at **https://express-chat.azazahamed.com** (tokens from https://express-auth.azazahamed.com).
 
+**Demo page:** open the app's root URL in a browser. You can create an account or sign in (against the auth service), pick a room and chat. Open a second window (each tab keeps its own session) with another account to see messages, join/leave notices and presence arrive live. The **Socket events** panel shows every event and ack as it happens. It's plain HTML, CSS and JS in `public/`, with no build step, and the NestJS app serves an identical copy.
+
 Chat rooms with real-time messages, join and leave notifications, presence and message history. There are no users here: the week 2 auth service ([`express/auth-system`](../auth-system)) issues the tokens, and chat verifies them with the same `JWT_SECRET`. The NestJS version in [`nestjs/realtime-chat`](../../nestjs/realtime-chat) speaks the same protocol, and the same smoke client passes against both.
 
 ## Run it
@@ -26,6 +28,8 @@ cd tools/chat-smoke && npm install && npm run express
 | `DATABASE_URL` | Postgres connection string |
 | `JWT_SECRET` | The **auth service's** secret, so chat can verify its access tokens |
 | `AUTH_URL` | The auth service. Chat reads each user's display name from its `/auth/me` once per connection |
+| `PUBLIC_AUTH_URL` | Optional: the auth service as the browser sees it, if different from `AUTH_URL` |
+| `PEER_DEMO_URL` | Optional: the demo page links to the same chat on the other framework |
 
 ## Protocol
 
@@ -53,7 +57,9 @@ A message is `{ id, roomId, userId, userName, text, createdAt }`. Text is trimme
 
 | Method | Path | Who | What |
 |---|---|---|---|
+| GET | `/` | public | The demo page (`public/`) |
 | GET | `/health` | public | `{ "status": "ok" }` |
+| GET | `/client-config` | public | What the demo page needs: `{ framework, authUrl, peerDemoUrl }` |
 | GET | `/rooms` | logged in | Rooms with `online`: users connected right now (tabs are counted once) |
 | POST | `/rooms` | logged in | `{ name }`, lowercased, letters, digits and dashes. 409 if taken |
 | GET | `/rooms/:id/messages?before=&limit=` | logged in | Older history: `{ data, hasMore }`, oldest first. Pass the oldest id you have as `before` |
@@ -83,6 +89,7 @@ src/
 ├── lib/history.ts         newest N messages, oldest first
 └── lib/db.ts, errors.ts, validation.ts, middleware/
 prisma/schema.prisma       Room, Message
+public/                    demo page (index.html, app.js, styles.css), identical in the NestJS app
 test/                      HTTP smoke tests + presence unit tests
 ```
 

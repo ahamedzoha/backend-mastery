@@ -67,6 +67,40 @@
           ]
         },
         {
+          "name": "Client config",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/client-config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "client-config"
+              ]
+            },
+            "description": "Public. What the demo page at `/` needs: the framework name, the auth service URL and the other framework's demo.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('names the framework', () => pm.expect(pm.response.json().framework).to.be.oneOf(['Express', 'NestJS']));",
+                  "pm.test('points at the auth service', () => pm.expect(pm.response.json().authUrl).to.match(/^https?:\\/\\//));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Register a chat user (auth service)",
           "request": {
             "method": "POST",

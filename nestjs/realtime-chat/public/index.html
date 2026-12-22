@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chat demo</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/styles.css" />
+    <!-- Served by the Socket.IO server itself, so the client always matches the server version. -->
+    <script src="/socket.io/socket.io.js" defer></script>
+    <script src="/app.js" type="module"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">Backend Mastery <span>· Chat</span></div>
+      <span id="framework" class="badge"></span>
+      <a id="peer" class="peer" hidden></a>
+      <div class="spacer"></div>
+      <span id="status" class="status" data-state="offline"><i></i><b>offline</b></span>
+      <span id="me" class="me" hidden></span>
+      <button id="logout" class="ghost" type="button" hidden>Sign out</button>
+    </header>
+
+    <main>
+      <section id="auth" class="auth" hidden>
+        <div class="card">
+          <h1>Try the real-time chat</h1>
+          <p class="lead">
+            Sign in with an account from the week 2 auth service, or create one. Then open a second
+            window (each tab keeps its own session) with another account and chat with yourself.
+          </p>
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab" data-mode="login" aria-selected="true">Sign in</button>
+            <button type="button" class="tab" data-mode="register" aria-selected="false">Create account</button>
+          </div>
+          <form id="authForm" novalidate>
+            <label data-register-only hidden>Name<input name="name" autocomplete="name" maxlength="100" /></label>
+            <label>Email<input name="email" type="email" autocomplete="email" required /></label>
+            <label>Password<input name="password" type="password" autocomplete="current-password" minlength="8" required /></label>
+            <button type="submit" class="primary" id="authSubmit">Sign in</button>
+            <p id="authError" class="error" role="alert" hidden></p>
+          </form>
+          <p class="small">Accounts live in the auth service at <code id="authUrl"></code>. Passwords need 8 characters.</p>
+        </div>
+      </section>
+
+      <section id="app" class="app" hidden>
+        <aside class="rooms panel">
+          <h2>Rooms</h2>
+          <ul id="roomList" class="room-list"></ul>
+          <form id="newRoom" class="new-room">
+            <input name="name" placeholder="new-room" maxlength="40" aria-label="New room name" />
+            <button type="submit">Create</button>
+          </form>
+        </aside>
+
+        <section class="chat panel">
+          <div class="chat-head">
+            <h2 id="roomTitle">Pick a room</h2>
+            <span id="roomMeta" class="muted"></span>
+          </div>
+          <div id="messages" class="messages">
+            <button id="older" class="ghost older" type="button" hidden>Load older messages</button>
+            <ol id="messageList" class="message-list"></ol>
+            <p id="emptyRoom" class="empty">Choose a room on the left to join it.</p>
+          </div>
+          <form id="composer" class="composer">
+            <input id="text" maxlength="2000" placeholder="Write a message" autocomplete="off" disabled />
+            <button type="submit" class="primary" disabled>Send</button>
+          </form>
+        </section>
+
+        <aside class="people panel">
+          <h2>Online <span id="onlineCount" class="count"></span></h2>
+          <ul id="memberList" class="member-list"></ul>
+          <details class="log" open>
+            <summary>Socket events</summary>
+            <ol id="eventLog" class="event-log"></ol>
+          </details>
+        </aside>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="status" hidden></div>
+  </body>
+</html>
