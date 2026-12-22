@@ -63,8 +63,27 @@ Plus: ☐ 4 weekly reports (weeks 1 to 3 done) · ☐ 3 comparison reports (week
 |---|---|---|
 | E-commerce API | [express-ecommerce.azazahamed.com](https://express-ecommerce.azazahamed.com/products) | [nest-ecommerce.azazahamed.com](https://nest-ecommerce.azazahamed.com/products) |
 | Auth system | [express-auth.azazahamed.com](https://express-auth.azazahamed.com/health) | [nest-auth.azazahamed.com](https://nest-auth.azazahamed.com/health) |
-| Real-time chat | [express-chat.azazahamed.com](https://express-chat.azazahamed.com/health) | [nest-chat.azazahamed.com](https://nest-chat.azazahamed.com/health) |
+| Real-time chat | [express-chat.azazahamed.com](https://express-chat.azazahamed.com) (demo page) | [nest-chat.azazahamed.com](https://nest-chat.azazahamed.com) (demo page) |
 | SaaS + microservices | _not deployed yet_ | _not deployed yet_ |
+
+### Chat demo
+
+Both chat apps serve the same demo page at their root URL:
+
+- **Express:** https://express-chat.azazahamed.com (accounts from https://express-auth.azazahamed.com)
+- **NestJS:** https://nest-chat.azazahamed.com (accounts from https://nest-auth.azazahamed.com)
+
+Create an account, pick a room, then open a second window (each tab keeps its own session) with another account and chat with yourself. Messages, join and leave notices, and the online list update live. The **Socket events** panel shows every Socket.IO event and ack as it happens.
+
+![Chat demo: two users in a room, with the live Socket.IO event log](docs/images/chat-demo-desktop.png)
+
+<p>
+  <img src="docs/images/chat-demo-mobile-dark.png" alt="Chat demo on a phone, dark mode" width="260" />
+  &nbsp;
+  <img src="docs/images/chat-demo-signin.png" alt="Sign in with an account from the auth service" width="520" />
+</p>
+
+The page is plain HTML, CSS and JS (`express/realtime-chat/public`, identical in `nestjs/realtime-chat/public`), with no build step. The protocol is in the [Express chat README](express/realtime-chat/README.md#protocol).
 
 ---
 
