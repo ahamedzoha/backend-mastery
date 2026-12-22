@@ -132,7 +132,7 @@ main { flex: 1; min-height: 0; display: flex; }
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 220px 1fr 260px;
+  grid-template-columns: 220px minmax(0, 1fr) 260px;
   gap: 12px;
   padding: 12px;
 }
@@ -141,6 +141,8 @@ main { flex: 1; min-height: 0; display: flex; }
   border: 1px solid var(--line);
   border-radius: var(--radius);
   min-height: 0;
+  /* Grid items default to min-width: auto, so wide content (a long room list) would widen the page. */
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
@@ -249,7 +251,7 @@ main { flex: 1; min-height: 0; display: flex; }
 }
 
 @media (max-width: 900px) {
-  .app { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); padding: 8px 16px; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding: 8px 16px; }
   .rooms .room-list { display: flex; overflow-x: auto; gap: 4px; padding: 0 8px 8px; }
   .rooms .room { white-space: nowrap; }
   .new-room { display: none; }
