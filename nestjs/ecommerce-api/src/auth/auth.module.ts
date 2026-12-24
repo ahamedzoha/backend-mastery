@@ -5,6 +5,7 @@ import { User } from '../users/user.entity.js';
 import { AuthController } from './auth.controller.js';
 import { AdminGuard, AuthGuard } from './auth.guards.js';
 import { AuthService } from './auth.service.js';
+import { jwtSecret } from './jwt-secret.js';
 
 @Module({
   imports: [
@@ -12,10 +13,8 @@ import { AuthService } from './auth.service.js';
     // registerAsync runs the factory at startup, after .env is loaded, and fails fast without a secret.
     JwtModule.registerAsync({
       useFactory: () => {
-        const secret = process.env.JWT_SECRET;
-        if (!secret) throw new Error('JWT_SECRET is not set');
         return {
-          secret,
+          secret: jwtSecret(),
           signOptions: { expiresIn: '1h' },
           verifyOptions: { algorithms: ['HS256'] },
         };

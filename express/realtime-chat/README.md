@@ -49,7 +49,7 @@ const res = await socket.emitWithAck('room:join', { roomId: 1 });
 | `message:send { roomId, text }` | the saved `message` | `message:new` to everyone in the room, the sender included |
 | (disconnect) | | `user:left` for every room the user fully left |
 
-Every ack is `{ ok: true, ... }` or `{ ok: false, error: { code, message } }`, the same shape as HTTP errors. Codes: `VALIDATION`, `ROOM_NOT_FOUND`, `NOT_IN_ROOM`, `TOKEN_EXPIRED` (the socket outlived its 15-minute token: reconnect with a fresh one from `/auth/refresh`).
+Every ack is `{ ok: true, ... }` or `{ ok: false, error: { code, message } }`, the same shape as HTTP errors. Codes: `VALIDATION`, `ROOM_NOT_FOUND`, `NOT_IN_ROOM`, `TOO_MANY_REQUESTS`, `TOKEN_EXPIRED` (on join or send: the socket outlived its 15-minute token: reconnect with a fresh one from `/auth/refresh`).
 
 A message is `{ id, roomId, userId, userName, text, createdAt }`. Text is trimmed, 1 to 2,000 characters.
 
@@ -71,6 +71,7 @@ Postman: [`postman/realtime-chat.postman_collection.json`](../../postman) covers
 
 - **One server, two protocols.** `server.ts` creates one HTTP server. Express handles the routes, and Socket.IO handles `/socket.io/` on the same port (`src/realtime/socket.ts`).
 - **Auth at the handshake.** An `io.use` middleware verifies the token and fetches the display name before the `connection` event, so every handler can rely on `socket.data.user`.
+- **Limits.** 20 messages per user every 10 seconds, across all their tabs, then `TOO_MANY_REQUESTS`.
 - **Presence** (`src/realtime/presence.ts`) is in memory: room → user → that user's sockets. That's how a second tab doesn't announce a second join, and why `online` counts users. It only covers one process. With several instances, presence and broadcasts need the Socket.IO Redis adapter.
 - **Messages are saved first, then broadcast**, so history and the live stream always agree. The display name is copied onto the message, so history needs no call to the auth service.
 - **History** reads "the newest N of a room" with the `(roomId, id)` index, then reverses it. Paging uses ids, not offsets, so new messages don't shift the pages.

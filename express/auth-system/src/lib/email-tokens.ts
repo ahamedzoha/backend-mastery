@@ -17,20 +17,28 @@ const publicUrl = () => process.env.PUBLIC_URL ?? "http://localhost:3002";
 // The client itself, or `tx` inside a transaction (same idea as in refresh-tokens.ts).
 type Db = Pick<typeof prisma, "emailToken">;
 
+// Any fixed number: it keeps these advisory locks apart from other uses of the same user id.
+const EMAIL_TOKEN_LOCK = 1;
+
 async function createEmailToken(userId: number, type: EmailTokenType) {
-  // Only the newest link works: requesting a new email retires the older ones.
-  await prisma.emailToken.updateMany({
-    where: { userId, type, usedAt: null },
-    data: { usedAt: new Date() },
-  });
   const token = newToken();
-  await prisma.emailToken.create({
-    data: {
-      tokenHash: hashToken(token),
-      type,
-      userId,
-      expiresAt: new Date(Date.now() + lifetimes[type]),
-    },
+  // Only the newest link works: requesting a new email retires the older ones.
+  await prisma.$transaction(async (tx) => {
+    // One at a time per user, held until commit. The transaction alone isn't enough: two requests
+    // at once can't see each other's uncommitted link, so neither would retire the other's.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${EMAIL_TOKEN_LOCK}::int, ${userId}::int)`;
+    await tx.emailToken.updateMany({
+      where: { userId, type, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+    await tx.emailToken.create({
+      data: {
+        tokenHash: hashToken(token),
+        type,
+        userId,
+        expiresAt: new Date(Date.now() + lifetimes[type]),
+      },
+    });
   });
   return token;
 }

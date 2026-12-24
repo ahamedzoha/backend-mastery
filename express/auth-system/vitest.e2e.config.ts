@@ -11,7 +11,8 @@ const url = new URL(
 );
 if (!url.pathname.endsWith("_test")) url.pathname += "_test";
 process.env.DATABASE_URL = url.toString();
-process.env.JWT_SECRET ??= "e2e-secret";
+// Always this one, whatever .env says: tests shouldn't depend on your local secret.
+process.env.JWT_SECRET = "e2e-only-secret-of-at-least-32-characters";
 
 export default defineConfig({
   test: {

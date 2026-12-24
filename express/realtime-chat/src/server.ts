@@ -1,6 +1,9 @@
 import { createServer } from "node:http";
 import { createApp } from "./app.js";
+import { jwtSecret } from "./lib/auth.js";
 import { attachSocketServer } from "./realtime/socket.js";
+
+jwtSecret();
 
 const port = Number(process.env.PORT ?? 3003);
 

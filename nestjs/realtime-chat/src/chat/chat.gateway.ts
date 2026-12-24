@@ -13,6 +13,7 @@ import { z, ZodError } from 'zod';
 import { ProfilesService } from '../auth/profiles.service.js';
 import { TokensService } from '../auth/tokens.service.js';
 import { AppException } from '../common/app.exception.js';
+import { RateWindows } from '../common/rate-windows.js';
 import { type ChatUser, PresenceService } from './presence.service.js';
 import { RoomsService } from './rooms.service.js';
 
@@ -23,6 +24,8 @@ import { RoomsService } from './rooms.service.js';
 // A handler's return value is what Nest sends back as the ack.
 
 const HISTORY_ON_JOIN = 50;
+// Per user, not per socket: opening more tabs or reconnecting doesn't buy more messages.
+const MAX_MESSAGES = 20;
 
 const roomRef = z.object({ roomId: z.number().int().positive() });
 const sendBody = roomRef.extend({ text: z.string().trim().min(1).max(2000) });
@@ -37,6 +40,7 @@ const channel = (roomId: number) => `room:${roomId}`;
 export class ChatGateway implements OnGatewayInit, OnGatewayDisconnect {
   @WebSocketServer() private readonly server: Server;
   private readonly logger = new Logger('Chat');
+  private readonly sent = new RateWindows(10_000);
 
   constructor(
     private readonly tokens: TokensService,
@@ -66,6 +70,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayDisconnect {
   join(@ConnectedSocket() socket: ChatSocket, @MessageBody() payload: unknown) {
     return this.ack(async () => {
       const { roomId } = roomRef.parse(payload ?? {});
+      this.assertTokenFresh(socket);
       const room = await this.rooms.get(roomId);
       const { user } = socket.data;
       await socket.join(channel(roomId));
@@ -100,17 +105,19 @@ export class ChatGateway implements OnGatewayInit, OnGatewayDisconnect {
   send(@ConnectedSocket() socket: ChatSocket, @MessageBody() payload: unknown) {
     return this.ack(async () => {
       const { roomId, text } = sendBody.parse(payload ?? {});
-      // The token was checked at connect, but a socket can stay open long after the 15-minute
-      // token expires. The client reconnects with a fresh token from /auth/refresh.
-      if (Date.now() / 1000 >= socket.data.exp) {
-        throw new AppException(
-          401,
-          'TOKEN_EXPIRED',
-          'Reconnect with a fresh token',
-        );
-      }
+      this.assertTokenFresh(socket);
       this.assertInRoom(roomId, socket);
       const { user } = socket.data;
+      const key = String(user.id);
+      const wait = this.sent.waitFor(key, MAX_MESSAGES);
+      if (wait > 0) {
+        throw new AppException(
+          429,
+          'TOO_MANY_REQUESTS',
+          `You're sending messages too fast. Try again in ${wait}s`,
+        );
+      }
+      this.sent.add(key);
       const message = await this.rooms.saveMessage(
         roomId,
         user.id,
@@ -140,6 +147,20 @@ export class ChatGateway implements OnGatewayInit, OnGatewayDisconnect {
     const { id, exp } = this.tokens.verify(token);
     const { name } = await this.profiles.fetch(token);
     socket.data = { user: { id, name }, exp };
+  }
+
+  /**
+   * The token was checked at connect, but a socket can stay open long after the 15-minute token
+   * expires. The client reconnects with a fresh token from /auth/refresh.
+   */
+  private assertTokenFresh(socket: ChatSocket) {
+    if (Date.now() / 1000 >= socket.data.exp) {
+      throw new AppException(
+        401,
+        'TOKEN_EXPIRED',
+        'Reconnect with a fresh token',
+      );
+    }
   }
 
   private assertInRoom(roomId: number, socket: ChatSocket) {

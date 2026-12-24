@@ -16,6 +16,9 @@ const lifetimes: Record<EmailTokenType, number> = {
 // Where links in emails point. In production, the public URL of the API.
 const publicUrl = () => process.env.PUBLIC_URL ?? 'http://localhost:3102';
 
+// Any fixed number: it keeps these advisory locks apart from other uses of the same user id.
+const EMAIL_TOKEN_LOCK = 1;
+
 type Recipient = { id: number; email: string; name: string };
 
 @Injectable()
@@ -82,17 +85,26 @@ export class EmailTokensService {
   }
 
   private async create(userId: number, type: EmailTokenType) {
-    // Only the newest link works: requesting a new email retires the older ones.
-    await this.tokens.update(
-      { userId, type, usedAt: IsNull() },
-      { usedAt: new Date() },
-    );
     const token = newToken();
-    await this.tokens.insert({
-      tokenHash: hashToken(token),
-      type,
-      userId,
-      expiresAt: new Date(Date.now() + lifetimes[type]),
+    // Only the newest link works: requesting a new email retires the older ones.
+    await this.tokens.manager.transaction(async (manager) => {
+      // One at a time per user, held until commit. The transaction alone isn't enough: two requests
+      // at once can't see each other's uncommitted link, so neither would retire the other's.
+      await manager.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [
+        EMAIL_TOKEN_LOCK,
+        userId,
+      ]);
+      await manager.update(
+        EmailToken,
+        { userId, type, usedAt: IsNull() },
+        { usedAt: new Date() },
+      );
+      await manager.insert(EmailToken, {
+        tokenHash: hashToken(token),
+        type,
+        userId,
+        expiresAt: new Date(Date.now() + lifetimes[type]),
+      });
     });
     return token;
   }

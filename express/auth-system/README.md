@@ -25,7 +25,7 @@ Emails (verification, password reset) land in Mailpit at http://localhost:8025.
 | Variable | What it's for |
 |---|---|
 | `DATABASE_URL` | Postgres connection string |
-| `JWT_SECRET` | Signs the access tokens |
+| `JWT_SECRET` | Signs the access tokens. At least 32 characters, or the app refuses to start: `openssl rand -hex 32` |
 | `SMTP_URL` | Where emails go (`smtp://localhost:1025` is Mailpit). Unset: the email is printed in dev, and only a warning is logged in production, because the body holds a token |
 | `MAIL_FROM` | Sender address |
 | `PUBLIC_URL` | Base URL for the links in emails |
@@ -42,9 +42,10 @@ Emails (verification, password reset) land in Mailpit at http://localhost:8025.
 | POST | `/auth/logout` | refresh token | Ends that session. 204, also for unknown tokens |
 | POST | `/auth/logout-all` | logged in | Ends every session of the user |
 | GET | `/auth/me` | logged in | The current user |
-| GET | `/auth/verify-email?token=` | public | The link in the verification email |
-| POST | `/auth/verify-email/resend` | logged in | New verification email. 409 if already verified |
-| POST | `/auth/forgot-password` | public | Always 204. Emails a reset token if the account exists |
+| GET | `/auth/verify-email?token=` | public | The link in the verification email. Shows a confirm button and changes nothing |
+| POST | `/auth/verify-email` | email token | `{ token }`. Marks the address verified. JSON, or a form post from that page |
+| POST | `/auth/verify-email/resend` | logged in, rate limited | New verification email. 409 if already verified |
+| POST | `/auth/forgot-password` | public, rate limited | 204 whether or not the account exists. Emails a reset token if the account exists |
 | POST | `/auth/reset-password` | reset token | Sets a new password and logs out every session |
 | GET | `/admin/users` | admin | `q` (email or name), `role`, `page`, `pageSize` |
 | GET | `/admin/users/:id` | admin | The user plus `activeSessions` |
@@ -60,9 +61,11 @@ Every error has the shape `{ "error": { "code", "message" } }`.
 - **Access tokens:** HS256 JWTs that last 15 minutes. The server never looks them up, so logout can't revoke one. That's why they are short.
 - **Refresh tokens:** 32 random bytes. Only the SHA-256 hash is stored. Each login starts a token family (one per device). `/auth/refresh` revokes the token and issues the next one in a transaction, with a conditional update, so two racing requests can't both win. A token that was already used means it was copied, so the whole family is revoked. Unknown, expired and reused tokens all get the same 401.
 - **Email tokens:** hashed and single-use like refresh tokens, and typed (a reset token can't verify an email). Verification lasts 24 hours, reset 1 hour, and only the newest link works.
+- **Email links:** opening the link is a GET and changes nothing, because mail scanners open links on their own. The button on the page sends the POST that verifies. Creating a link retires the older ones under a per-user lock, so requests at the same moment still leave one live link.
 - **Password reset:** one transaction uses up the token, sets the new hash, marks the email verified and revokes every refresh token.
 - **Roles:** the role is in the access token. A promotion or demotion takes effect at the next refresh, which reads the role from the database. Admins can't demote or delete themselves, so there is always one admin.
-- **Rate limiting:** in memory, 15-minute windows. 5 failed logins per IP + email, 100 per IP. Attempts are counted before argon2 runs, so a parallel burst can't slip through. A successful login doesn't count. Blocked requests get 429 `TOO_MANY_ATTEMPTS` with `Retry-After`, even with the right password. Several instances would need the counters in Redis.
+- **Email limits:** 5 requested emails per inbox and 50 per IP every hour, counted before the account lookup, so a 429 `TOO_MANY_REQUESTS` doesn't reveal whether the account exists.
+- **Login limits:** in memory, 15-minute windows. 5 failed logins per IP + email, 100 per IP. Attempts are counted before argon2 runs, so a parallel burst can't slip through. A successful login doesn't count. Blocked requests get 429 `TOO_MANY_ATTEMPTS` with `Retry-After`, even with the right password. Several instances would need the counters in Redis.
 
 ## Scripts
 

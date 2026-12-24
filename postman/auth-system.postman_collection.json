@@ -1578,27 +1578,35 @@
         {
           "name": "Verify with the old link",
           "request": {
-            "method": "GET",
-            "header": [],
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/auth/verify-email?token={{firstVerifyToken}}",
+              "raw": "{{baseUrl}}/auth/verify-email",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "auth",
                 "verify-email"
-              ],
-              "query": [
-                {
-                  "key": "token",
-                  "value": "{{firstVerifyToken}}"
-                }
               ]
             },
             "description": "Replaced by the resend, so it fails.",
             "auth": {
               "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{firstVerifyToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "response": [],
@@ -1616,7 +1624,7 @@
           ]
         },
         {
-          "name": "Verify email",
+          "name": "Open the link in the email",
           "request": {
             "method": "GET",
             "header": [],
@@ -1636,9 +1644,57 @@
                 }
               ]
             },
-            "description": "What clicking the link in the email does. Returns the user with `emailVerifiedAt` set.",
+            "description": "A page with a confirm button. Opening it changes nothing: mail scanners open links on their own. The next request does the verifying.",
             "auth": {
               "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('is a page with a form', () => pm.expect(pm.response.text()).to.include('<form method=\"post\"'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "verify-email"
+              ]
+            },
+            "description": "What the button on the link's page does. Returns the user with `emailVerifiedAt` set.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{verifyToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "response": [],
@@ -1658,27 +1714,35 @@
         {
           "name": "Verify with the same link again",
           "request": {
-            "method": "GET",
-            "header": [],
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/auth/verify-email?token={{verifyToken}}",
+              "raw": "{{baseUrl}}/auth/verify-email",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "auth",
                 "verify-email"
-              ],
-              "query": [
-                {
-                  "key": "token",
-                  "value": "{{verifyToken}}"
-                }
               ]
             },
             "description": "Links work once.",
             "auth": {
               "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{verifyToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "response": [],
@@ -1750,7 +1814,7 @@
             "description": "Still 204, so this endpoint can't be used to find out which emails have accounts.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"nobody-here@example.com\"\n}",
+              "raw": "{\n  \"email\": \"nobody-{{$timestamp}}@example.com\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1879,27 +1943,35 @@
         {
           "name": "Use the reset token to verify email",
           "request": {
-            "method": "GET",
-            "header": [],
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/auth/verify-email?token={{resetToken}}",
+              "raw": "{{baseUrl}}/auth/verify-email",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "auth",
                 "verify-email"
-              ],
-              "query": [
-                {
-                  "key": "token",
-                  "value": "{{resetToken}}"
-                }
               ]
             },
             "description": "Each token only works for its own purpose.",
             "auth": {
               "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{resetToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "response": [],

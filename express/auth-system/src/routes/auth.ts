@@ -1,7 +1,8 @@
-import { Router } from "express";
+import { type Response, Router, urlencoded } from "express";
 import { z } from "zod";
 import { signToken } from "../lib/auth.js";
 import { prisma } from "../lib/db.js";
+import { startEmailRequest } from "../lib/email-limiter.js";
 import {
   consumeEmailToken,
   sendPasswordResetEmail,
@@ -16,6 +17,7 @@ import {
   revokeSession,
   rotateRefreshToken,
 } from "../lib/refresh-tokens.js";
+import { confirmPage, verifiedPage } from "../lib/verify-page.js";
 import { requireAuth } from "../middleware/auth.js";
 
 // No role field: Zod drops unknown keys, so nobody can register themselves as ADMIN.
@@ -33,7 +35,10 @@ const loginBody = z.object({
 
 const refreshBody = z.object({ refreshToken: z.string().min(1).max(200) });
 
-const tokenQuery = z.object({ token: z.string().min(1).max(200) });
+// base64url only: the GET page puts it into HTML.
+const verifyInput = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),
+});
 
 const forgotBody = z.object({ email: z.email().toLowerCase() });
 
@@ -45,6 +50,19 @@ const resetBody = z.object({
 // Sending can fail (SMTP down). The account still exists, and the user can ask for a new email.
 const logMailError = (err: unknown) =>
   console.error("Could not send email:", err);
+
+/** 429 when this inbox or IP has asked for too many emails. */
+function limitEmails(res: Response, ip: string | undefined, email: string) {
+  const wait = startEmailRequest(ip ?? "unknown", email);
+  if (wait > 0) {
+    res.set("Retry-After", String(wait));
+    throw new AppError(
+      429,
+      "TOO_MANY_REQUESTS",
+      "Too many emails requested. Try again later",
+    );
+  }
+}
 
 export const authRouter = Router();
 
@@ -114,16 +132,32 @@ authRouter.post("/logout-all", requireAuth, async (req, res) => {
   res.status(204).end();
 });
 
-// GET, so the link in the email works with a click. Using the token proves the user reads that inbox.
-authRouter.get("/verify-email", async (req, res) => {
-  const { token } = tokenQuery.parse(req.query);
-  const userId = await consumeEmailToken(token, "VERIFY_EMAIL");
-  const user = await prisma.user.update({
-    where: { id: userId },
-    data: { emailVerifiedAt: new Date() },
-  });
-  res.json(user);
+// The link in the email. It only shows a button: a GET must not change anything, and mail
+// scanners open links on their own.
+authRouter.get("/verify-email", (req, res) => {
+  const { token } = verifyInput.parse(req.query);
+  res.type("html").send(confirmPage(token));
 });
+
+// Using the token proves the user reads that inbox. JSON from API clients, a form post from the page.
+authRouter.post(
+  "/verify-email",
+  urlencoded({ extended: false }),
+  async (req, res) => {
+    const { token } = verifyInput.parse(req.body);
+    const userId = await consumeEmailToken(token, "VERIFY_EMAIL");
+    const user = await prisma.user.update({
+      where: { id: userId },
+      data: { emailVerifiedAt: new Date() },
+    });
+    // The page's form gets a page back; API clients get the user.
+    if (req.accepts(["json", "html"]) === "html") {
+      res.type("html").send(verifiedPage());
+      return;
+    }
+    res.json(user);
+  },
+);
 
 authRouter.post("/verify-email/resend", requireAuth, async (req, res) => {
   const user = await prisma.user.findUniqueOrThrow({
@@ -132,6 +166,7 @@ authRouter.post("/verify-email/resend", requireAuth, async (req, res) => {
   if (user.emailVerifiedAt) {
     throw new AppError(409, "ALREADY_VERIFIED", "Email is already verified");
   }
+  limitEmails(res, req.ip, user.email);
   await sendVerificationEmail(user);
   res.status(204).end();
 });
@@ -140,6 +175,8 @@ authRouter.post("/verify-email/resend", requireAuth, async (req, res) => {
 // The email goes out in the background: waiting for SMTP would make "account exists" slower.
 authRouter.post("/forgot-password", async (req, res) => {
   const { email } = forgotBody.parse(req.body);
+  // Before the lookup, so a 429 doesn't depend on whether the account exists.
+  limitEmails(res, req.ip, email);
   const user = await prisma.user.findUnique({ where: { email } });
   if (user) sendPasswordResetEmail(user).catch(logMailError);
   res.status(204).end();
