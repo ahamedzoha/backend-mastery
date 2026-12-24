@@ -18,7 +18,12 @@ import { OrdersModule } from './orders/orders.module.js';
       appSecret: process.env.OBSERVE_APP_SECRET!,
       serviceId: 'nest-ecommerce-api',
     }),
-    TypeOrmModule.forRoot(dataSourceOptions),
+    TypeOrmModule.forRoot({
+      ...dataSourceOptions,
+      // Also register every entity a module lists in forFeature. The glob in data-source.ts only
+      // matches compiled .js files, so under Vitest (which runs the .ts sources) it finds none.
+      autoLoadEntities: true,
+    }),
     AuthModule,
     CategoriesModule,
     ProductsModule,
