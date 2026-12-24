@@ -36,7 +36,6 @@
 | 2 | 26 Oct to 1 Nov | 30 Nov to 8 Dec | Authentication system | [`express/auth-system`](express/auth-system) | [`nestjs/auth-system`](nestjs/auth-system) | 🔵 Built and deployed, key logic tested |
 | 3 | 2 to 8 Nov | 15 Dec | Real-time chat | [`express/realtime-chat`](express/realtime-chat) | [`nestjs/realtime-chat`](nestjs/realtime-chat) | 🔵 Built and deployed, key logic tested |
 | 4 | 9 to 15 Nov | | SaaS platform + microservices | [`express/saas-platform`](express/saas-platform) | [`nestjs/saas-platform`](nestjs/saas-platform) | ⚪ Not started |
-| | 16 Nov | after week 4 | **Demo** | | | |
 
 Status key: ⚪ not started · 🟡 scaffolded · 🔵 in progress · 🟢 built, tested and deployed
 
