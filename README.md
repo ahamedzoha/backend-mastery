@@ -1,6 +1,6 @@
 # Backend Mastery
 
-**Express.js + NestJS dual track.** Four projects, each built twice (once per framework), one project per week, from 19 October to the demo on **Monday 16 November 2026**.
+**Express.js + NestJS dual track.** Four projects, each built twice (once per framework), started on 19 October 2026. The plan was one project per week and a demo on 16 November. It has taken longer, and the demo moves to after week 4.
 
 | | |
 |---|---|
@@ -30,13 +30,13 @@
 
 ## Schedule and status
 
-| Week | Dates | Project | Express | NestJS | Status |
-|---|---|---|---|---|---|
-| 1 | 19 to 25 Oct | E-commerce API | [`express/ecommerce-api`](express/ecommerce-api) | [`nestjs/ecommerce-api`](nestjs/ecommerce-api) | 🔵 Built and deployed, tests deferred |
-| 2 | 26 Oct to 1 Nov | Authentication system | [`express/auth-system`](express/auth-system) | [`nestjs/auth-system`](nestjs/auth-system) | 🔵 Built and deployed, tests deferred |
-| 3 | 2 to 8 Nov | Real-time chat | [`express/realtime-chat`](express/realtime-chat) | [`nestjs/realtime-chat`](nestjs/realtime-chat) | 🔵 Built and deployed, tests deferred |
-| 4 | 9 to 15 Nov | SaaS platform + microservices | [`express/saas-platform`](express/saas-platform) | [`nestjs/saas-platform`](nestjs/saas-platform) | ⚪ Not started |
-| | **16 Nov** | **Demo** | | | |
+| Week | Planned | Built | Project | Express | NestJS | Status |
+|---|---|---|---|---|---|---|
+| 1 | 19 to 25 Oct | 19 Oct to 18 Nov | E-commerce API | [`express/ecommerce-api`](express/ecommerce-api) | [`nestjs/ecommerce-api`](nestjs/ecommerce-api) | 🔵 Built and deployed, key logic tested |
+| 2 | 26 Oct to 1 Nov | 30 Nov to 8 Dec | Authentication system | [`express/auth-system`](express/auth-system) | [`nestjs/auth-system`](nestjs/auth-system) | 🔵 Built and deployed, key logic tested |
+| 3 | 2 to 8 Nov | 15 Dec | Real-time chat | [`express/realtime-chat`](express/realtime-chat) | [`nestjs/realtime-chat`](nestjs/realtime-chat) | 🔵 Built and deployed, key logic tested |
+| 4 | 9 to 15 Nov | | SaaS platform + microservices | [`express/saas-platform`](express/saas-platform) | [`nestjs/saas-platform`](nestjs/saas-platform) | ⚪ Not started |
+| | 16 Nov | after week 4 | **Demo** | | | |
 
 Status key: ⚪ not started · 🟡 scaffolded · 🔵 in progress · 🟢 built, tested and deployed
 
