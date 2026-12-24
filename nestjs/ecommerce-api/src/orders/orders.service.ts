@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, MoreThanOrEqual, Repository } from 'typeorm';
+import { DataSource, In, MoreThanOrEqual, Repository } from 'typeorm';
 import { CartItem } from '../cart/cart-item.entity.js';
 import { AppException } from '../common/app.exception.js';
 import { Product } from '../products/product.entity.js';
@@ -36,6 +36,25 @@ export class OrdersService {
       });
       if (cart.length === 0) {
         throw new AppException(409, 'CART_EMPTY', 'Your cart is empty');
+      }
+
+      // Claim the cart before anything else: delete exactly the rows we just read. The read above
+      // takes no locks, so a second checkout of the same cart (a double click) reads it too. Its
+      // delete then waits on these row locks and, once we commit, finds them gone (affected 0), so
+      // one cart can only become one order. If we roll back (out of stock), the delete is undone too.
+      const { affected: claimed } = await manager.delete(CartItem, {
+        userId,
+        productId: In(cart.map((line) => line.productId)),
+      });
+      if (!claimed) {
+        throw new AppException(409, 'CART_EMPTY', 'Your cart is empty');
+      }
+      if (claimed !== cart.length) {
+        throw new AppException(
+          409,
+          'CART_CHANGED',
+          'Your cart changed during checkout. Try again',
+        );
       }
 
       for (const { productId, quantity, product } of cart) {
@@ -74,7 +93,6 @@ export class OrdersService {
         }),
       );
 
-      await manager.delete(CartItem, { userId });
       return order.id;
     });
 

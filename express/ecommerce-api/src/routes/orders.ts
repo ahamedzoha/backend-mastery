@@ -39,6 +39,24 @@ ordersRouter.post("/", async (req, res) => {
       throw new AppError(409, "CART_EMPTY", "Your cart is empty");
     }
 
+    // Claim the cart before anything else: delete exactly the rows we just read. The read above
+    // takes no locks, so a second checkout of the same cart (a double click) reads it too. Its
+    // delete then waits on these row locks and, once we commit, finds them gone (count 0), so one
+    // cart can only become one order. If we roll back (out of stock), the delete is undone too.
+    const { count: claimed } = await tx.cartItem.deleteMany({
+      where: { userId, productId: { in: cart.map((line) => line.productId) } },
+    });
+    if (claimed === 0) {
+      throw new AppError(409, "CART_EMPTY", "Your cart is empty");
+    }
+    if (claimed !== cart.length) {
+      throw new AppError(
+        409,
+        "CART_CHANGED",
+        "Your cart changed during checkout. Try again",
+      );
+    }
+
     for (const { productId, quantity, product } of cart) {
       // One atomic statement: UPDATE ... SET stock = stock - qty WHERE id = ? AND stock >= qty.
       // No separate "read stock, then write" step, so two buyers can't both take the last unit.
@@ -76,7 +94,6 @@ ordersRouter.post("/", async (req, res) => {
       include: withItems,
     });
 
-    await tx.cartItem.deleteMany({ where: { userId } });
     return created;
   });
   res.status(201).json(order);
