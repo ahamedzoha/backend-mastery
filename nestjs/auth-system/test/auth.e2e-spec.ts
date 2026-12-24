@@ -1,0 +1,124 @@
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { MailService } from '../src/mail/mail.service.js';
+import { createTestApp } from './create-app.js';
+
+// Catch outgoing emails instead of sending them, so tests can read the links.
+const outbox: { to: string; subject: string; text: string }[] = [];
+const fakeMail = {
+  send: async (to: string, subject: string, text: string) => {
+    outbox.push({ to, subject, text });
+  },
+};
+
+let app: INestApplication;
+beforeAll(async () => {
+  app = await createTestApp((b) =>
+    b.overrideProvider(MailService).useValue(fakeMail),
+  );
+});
+afterAll(() => app.close());
+
+const http = () => request(app.getHttpServer());
+let seq = 0;
+const newEmail = () => `user-${Date.now()}-${seq++}@example.com`;
+const password = 'correct-horse-battery';
+
+async function register(email = newEmail()) {
+  const res = await http()
+    .post('/auth/register')
+    .send({ email, password, name: 'Tester' })
+    .expect(201);
+  return { email, ...res.body };
+}
+
+/** The token from the newest email to this address with this subject (waits for background sends). */
+async function tokenFromEmail(to: string, subject: string) {
+  await vi.waitFor(() => {
+    if (!outbox.some((m) => m.to === to && m.subject.includes(subject))) {
+      throw new Error('email not sent yet');
+    }
+  });
+  const mail = outbox.findLast(
+    (m) => m.to === to && m.subject.includes(subject),
+  )!;
+  return mail.text.match(/token=([A-Za-z0-9_-]+)/)![1];
+}
+
+const refresh = (refreshToken: string) =>
+  http().post('/auth/refresh').send({ refreshToken });
+
+describe('refresh tokens', () => {
+  it('a reused refresh token revokes its whole family', async () => {
+    const { refreshToken: first } = await register();
+
+    const rotated = await refresh(first).expect(200);
+    const second = rotated.body.refreshToken;
+    expect(second).not.toBe(first);
+
+    // Reusing the old token means it was copied: the server revokes the session...
+    const reused = await refresh(first).expect(401);
+    expect(reused.body.error.code).toBe('INVALID_REFRESH_TOKEN');
+    // ...so the newest token, valid a moment ago, stops working too.
+    await refresh(second).expect(401);
+  });
+});
+
+describe('email links', () => {
+  it('a verification link works once', async () => {
+    const { email } = await register();
+    const token = await tokenFromEmail(email, 'Verify');
+
+    const verified = await http()
+      .get('/auth/verify-email')
+      .query({ token })
+      .expect(200);
+    expect(verified.body.emailVerifiedAt).toEqual(expect.any(String));
+
+    const again = await http()
+      .get('/auth/verify-email')
+      .query({ token })
+      .expect(400);
+    expect(again.body.error.code).toBe('INVALID_EMAIL_TOKEN');
+  });
+
+  it('a password reset token works once and ends every session', async () => {
+    const { email, refreshToken } = await register();
+    await http().post('/auth/forgot-password').send({ email }).expect(204);
+    const token = await tokenFromEmail(email, 'Reset');
+
+    await http()
+      .post('/auth/reset-password')
+      .send({ token, password: 'a-new-password' })
+      .expect(204);
+    const again = await http()
+      .post('/auth/reset-password')
+      .send({ token, password: 'another-password' })
+      .expect(400);
+    expect(again.body.error.code).toBe('INVALID_EMAIL_TOKEN');
+
+    await refresh(refreshToken).expect(401);
+    await http()
+      .post('/auth/login')
+      .send({ email, password: 'a-new-password' })
+      .expect(200);
+  });
+});
+
+describe('login rate limiting', () => {
+  it('blocks the sixth failed attempt, even with the right password', async () => {
+    const { email } = await register();
+    const attempt = (pw: string) =>
+      http().post('/auth/login').send({ email, password: pw });
+
+    for (let i = 0; i < 5; i++) {
+      expect((await attempt('wrong-password')).status).toBe(401);
+    }
+    const blocked = await attempt('wrong-password');
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe('TOO_MANY_ATTEMPTS');
+    expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+
+    expect((await attempt(password)).status).toBe(429);
+  });
+});

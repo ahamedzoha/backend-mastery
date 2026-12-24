@@ -172,7 +172,7 @@ npm run start:dev    # http://localhost:3101/health
 |---|---|---|
 | Develop with reload | `npm run dev` | `npm run start:dev` |
 | Unit tests | `npm test` | `npm test` |
-| End-to-end tests | (included in `npm test`) | `npm run test:e2e` |
+| End-to-end tests (real Postgres) | `npm run test:e2e` | `npm run test:e2e` |
 | Lint | `npm run lint` | `npm run lint` |
 | Build | `npm run build` | `npm run build` |
 | Run the build | `npm start` | `npm run start:prod` |
@@ -182,7 +182,8 @@ npm run start:dev    # http://localhost:3101/health
 
 ## Testing and CI
 
-- **Vitest** everywhere. Express tests call the app through supertest without starting a server. NestJS has unit tests (`*.spec.ts`) and end-to-end tests (`test/*.e2e-spec.ts`).
+- **Vitest** everywhere. `npm test` runs the fast tests that need no database: Express calls the app through supertest without starting a server, and NestJS runs its unit tests (`*.spec.ts`).
+- **End-to-end tests** (`npm run test:e2e`) run each app against real Postgres, because the logic that matters most only exists in the database: races, conditional updates and row locks. They cover checkout can't oversell, one cart makes one order, cancel returns stock once, a reused refresh token revokes its family, email links work once, the login limiter blocks the sixth attempt, and the chat's ack errors (not in room, expired token, bad input, bad handshake). Chat tests use real Socket.IO clients. They use `<your DATABASE_URL's database>_test`, which is dropped and rebuilt from the migrations on every run, so your dev data is never touched.
 - **CI** (`.github/workflows/ci.yml`) runs `lint`, `test`, `test:e2e` (where present) and `build` for every project in the matrix, on each push to `main` and each pull request.
 - **Postman** ([`postman/`](postman)): one collection per project with tests, token handling and an environment per framework. See [`postman/README.md`](postman/README.md).
 
