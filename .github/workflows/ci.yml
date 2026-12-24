@@ -24,7 +24,6 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
-      JWT_SECRET: ci-only-secret
     strategy:
       fail-fast: false
       matrix:

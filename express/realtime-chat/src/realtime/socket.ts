@@ -6,6 +6,7 @@ import { prisma } from "../lib/db.js";
 import { AppError } from "../lib/errors.js";
 import { recentMessages } from "../lib/history.js";
 import { fetchProfile } from "../lib/profiles.js";
+import { RateWindows } from "../lib/rate-windows.js";
 import { type ChatUser, presence } from "./presence.js";
 
 // Event names and payloads are the protocol both frameworks implement:
@@ -14,6 +15,10 @@ import { type ChatUser, presence } from "./presence.js";
 // Every ack is { ok: true, ... } or { ok: false, error: { code, message } }, the HTTP error shape.
 
 const HISTORY_ON_JOIN = 50;
+
+// Per user, not per socket: opening more tabs or reconnecting doesn't buy more messages.
+const MAX_MESSAGES = 20;
+const sent = new RateWindows(10_000);
 
 const roomRef = z.object({ roomId: z.number().int().positive() });
 const sendBody = roomRef.extend({ text: z.string().trim().min(1).max(2000) });
@@ -29,6 +34,16 @@ function toAckError(err: unknown) {
   if (err instanceof AppError) return { code: err.code, message: err.message };
   console.error(err);
   return { code: "INTERNAL", message: "Something went wrong" };
+}
+
+/**
+ * The token was checked at connect, but a socket can stay open long after the 15-minute token
+ * expires. The client reconnects with a fresh token from /auth/refresh.
+ */
+function assertTokenFresh(socket: ChatSocket) {
+  if (Date.now() / 1000 >= socket.data.exp) {
+    throw new AppError(401, "TOKEN_EXPIRED", "Reconnect with a fresh token");
+  }
 }
 
 /** Registers a handler that validates its payload and always answers through the ack. */
@@ -76,6 +91,7 @@ export function attachSocketServer(httpServer: HttpServer) {
     const { user } = socket.data;
 
     handle(socket, "room:join", roomRef, async ({ roomId }) => {
+      assertTokenFresh(socket);
       const room = await prisma.room.findUnique({ where: { id: roomId } });
       if (!room) throw new AppError(404, "ROOM_NOT_FOUND", "Room not found");
       await socket.join(channel(roomId));
@@ -99,18 +115,20 @@ export function attachSocketServer(httpServer: HttpServer) {
     });
 
     handle(socket, "message:send", sendBody, async ({ roomId, text }) => {
-      // The token was checked at connect, but a socket can stay open long after the 15-minute
-      // token expires. The client reconnects with a fresh token from /auth/refresh.
-      if (Date.now() / 1000 >= socket.data.exp) {
-        throw new AppError(
-          401,
-          "TOKEN_EXPIRED",
-          "Reconnect with a fresh token",
-        );
-      }
+      assertTokenFresh(socket);
       if (!presence.isIn(roomId, socket.id)) {
         throw new AppError(409, "NOT_IN_ROOM", "Join the room first");
       }
+      const key = String(user.id);
+      const wait = sent.waitFor(key, MAX_MESSAGES);
+      if (wait > 0) {
+        throw new AppError(
+          429,
+          "TOO_MANY_REQUESTS",
+          `You're sending messages too fast. Try again in ${wait}s`,
+        );
+      }
+      sent.add(key);
       const message = await prisma.message.create({
         data: { roomId, userId: user.id, userName: user.name, text },
       });

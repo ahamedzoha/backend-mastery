@@ -9,6 +9,7 @@ import { EmailTokensService } from './email-tokens.service.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 import { RefreshToken } from './refresh-token.entity.js';
 import { RefreshTokensService } from './refresh-tokens.service.js';
+import { EmailLimiter } from './email-limiter.js';
 import { LoginLimiter } from './login-limiter.js';
 
 @Injectable()
@@ -22,6 +23,7 @@ export class AuthService {
     private readonly emailTokens: EmailTokensService,
     private readonly dataSource: DataSource,
     private readonly loginLimiter: LoginLimiter,
+    private readonly emailLimiter: EmailLimiter,
   ) {}
 
   // A taken email hits the unique constraint: 23505, so 409.
@@ -79,7 +81,7 @@ export class AuthService {
     return this.users.findOneByOrFail({ id: userId });
   }
 
-  async resendVerification(userId: number) {
+  async resendVerification(userId: number, ip: string) {
     const user = await this.users.findOneBy({ id: userId });
     if (!user) throw new AppException(404, 'NOT_FOUND', 'User not found');
     if (user.emailVerifiedAt) {
@@ -89,12 +91,15 @@ export class AuthService {
         'Email is already verified',
       );
     }
+    this.emailLimiter.startRequest(ip, user.email);
     await this.emailTokens.sendVerificationEmail(user);
   }
 
   // Returns before the email is sent: waiting for SMTP would make "account exists" slower,
   // and the response must not reveal which emails have accounts.
-  async forgotPassword(email: string) {
+  async forgotPassword(email: string, ip: string) {
+    // Before the lookup, so a 429 doesn't depend on whether the account exists.
+    this.emailLimiter.startRequest(ip, email);
     const user = await this.users.findOneBy({ email });
     if (user) {
       void this.emailTokens

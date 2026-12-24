@@ -248,7 +248,7 @@ function reconnect() {
   });
 }
 
-async function joinRoom(roomId) {
+async function joinRoom(roomId, retried = false) {
   if (!state.socket?.connected) return;
   const previous = state.roomId;
   if (previous && previous !== roomId) {
@@ -262,6 +262,18 @@ async function joinRoom(roomId) {
     return;
   }
   if (!res.ok) {
+    // The socket outlived its 15-minute token: refresh, reconnect, join again.
+    if (res.error.code === 'TOKEN_EXPIRED' && !retried) {
+      try {
+        await refreshTokens();
+      } catch {
+        return; // signOut already ran
+      }
+      // So the connect handler doesn't also rejoin the room we just left.
+      state.roomId = null;
+      await reconnect();
+      return joinRoom(roomId, true);
+    }
     toast(describe(res.error));
     return;
   }

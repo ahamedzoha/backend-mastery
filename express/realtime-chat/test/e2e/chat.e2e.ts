@@ -88,6 +88,9 @@ describe("chat acks", () => {
       text: "after",
     });
     expect(ack.error.code).toBe("TOKEN_EXPIRED");
+    // Joining is refused too, or the socket could keep reading new rooms.
+    const join = await socket.emitWithAck("room:join", { roomId });
+    expect(join.error.code).toBe("TOKEN_EXPIRED");
   });
 
   it("answers bad input with VALIDATION in the ack", async () => {
@@ -95,5 +98,23 @@ describe("chat acks", () => {
     const ack = await socket.emitWithAck("room:join", { roomId: "general" });
     expect(ack.ok).toBe(false);
     expect(ack.error.code).toBe("VALIDATION");
+  });
+
+  it("limits how fast one user can send, across all their tabs", async () => {
+    const tabs = [await connect(token(4)), await connect(token(4))];
+    for (const tab of tabs) await tab.emitWithAck("room:join", { roomId });
+    const acks = await Promise.all(
+      Array.from({ length: 24 }, (_, i) =>
+        tabs[i % 2].emitWithAck("message:send", {
+          roomId,
+          text: `message ${i}`,
+        }),
+      ),
+    );
+    expect(acks.filter((ack) => ack.ok)).toHaveLength(20);
+    const refused = acks.filter((ack) => !ack.ok);
+    expect(refused.map((ack) => ack.error.code)).toEqual(
+      Array(4).fill("TOO_MANY_REQUESTS"),
+    );
   });
 });

@@ -1,5 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { DataSource, IsNull } from 'typeorm';
+import { EmailToken } from '../src/auth/email-token.entity.js';
 import { MailService } from '../src/mail/mail.service.js';
 import { createTestApp } from './create-app.js';
 
@@ -65,21 +67,85 @@ describe('refresh tokens', () => {
 });
 
 describe('email links', () => {
-  it('a verification link works once', async () => {
-    const { email } = await register();
+  it('opening a verification link changes nothing, confirming works once', async () => {
+    const { email, accessToken } = await register();
     const token = await tokenFromEmail(email, 'Verify');
 
-    const verified = await http()
+    // What a mail scanner does: GET the link. It gets a page, and the address stays unverified.
+    const page = await http()
       .get('/auth/verify-email')
       .query({ token })
+      .expect(200);
+    expect(page.headers['content-type']).toContain('text/html');
+    const me = await http()
+      .get('/auth/me')
+      .set('authorization', `Bearer ${accessToken}`);
+    expect(me.body.emailVerifiedAt).toBeNull();
+
+    const verified = await http()
+      .post('/auth/verify-email')
+      .send({ token })
       .expect(200);
     expect(verified.body.emailVerifiedAt).toEqual(expect.any(String));
 
     const again = await http()
-      .get('/auth/verify-email')
-      .query({ token })
+      .post('/auth/verify-email')
+      .send({ token })
       .expect(400);
     expect(again.body.error.code).toBe('INVALID_EMAIL_TOKEN');
+  });
+
+  it("the page's form verifies the address and answers with a page", async () => {
+    const { email } = await register();
+    const token = await tokenFromEmail(email, 'Verify');
+    const res = await http()
+      .post('/auth/verify-email')
+      .type('form')
+      .set('accept', 'text/html')
+      .send({ token })
+      .expect(200);
+    expect(res.text).toContain('Email verified');
+  });
+
+  it('refuses a link token that could break out of the page', async () => {
+    await http()
+      .get('/auth/verify-email')
+      .query({ token: '"><script>' })
+      .expect(400);
+  });
+
+  it('several requests at once still leave only one live link', async () => {
+    const { email, accessToken } = await register();
+    await Promise.all(
+      [1, 2, 3, 4].map(() =>
+        http()
+          .post('/auth/verify-email/resend')
+          .set('authorization', `Bearer ${accessToken}`)
+          .expect(204),
+      ),
+    );
+    const tokens = outbox
+      .filter((m) => m.to === email)
+      .map((m) => m.text.match(/token=([A-Za-z0-9_-]+)/)![1]);
+    expect(tokens).toHaveLength(5);
+    const live = await app
+      .get(DataSource)
+      .getRepository(EmailToken)
+      .countBy({ user: { email }, usedAt: IsNull() });
+    expect(live).toBe(1);
+  });
+
+  it('limits how many emails one inbox can be sent, with or without an account', async () => {
+    const { email } = await register();
+    for (const address of [email, newEmail()]) {
+      const forgot = () =>
+        http().post('/auth/forgot-password').send({ email: address });
+      for (let i = 0; i < 5; i++) expect((await forgot()).status).toBe(204);
+      const blocked = await forgot();
+      expect(blocked.status).toBe(429);
+      expect(blocked.body.error.code).toBe('TOO_MANY_REQUESTS');
+      expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+    }
   });
 
   it('a password reset token works once and ends every session', async () => {

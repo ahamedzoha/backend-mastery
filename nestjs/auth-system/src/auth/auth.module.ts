@@ -5,11 +5,13 @@ import { User } from '../users/user.entity.js';
 import { AdminGuard, AuthGuard } from './auth.guards.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { jwtSecret } from './jwt-secret.js';
 import { RefreshToken } from './refresh-token.entity.js';
 import { RefreshTokensService } from './refresh-tokens.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { EmailToken } from './email-token.entity.js';
 import { EmailTokensService } from './email-tokens.service.js';
+import { EmailLimiter } from './email-limiter.js';
 import { LoginLimiter } from './login-limiter.js';
 
 @Module({
@@ -18,10 +20,8 @@ import { LoginLimiter } from './login-limiter.js';
     // registerAsync runs the factory at startup, after .env is loaded, and fails fast without a secret.
     JwtModule.registerAsync({
       useFactory: () => {
-        const secret = process.env.JWT_SECRET;
-        if (!secret) throw new Error('JWT_SECRET is not set');
         return {
-          secret,
+          secret: jwtSecret(),
           // Short-lived: logout can't revoke an access token, so it should expire soon (N2 adds refresh tokens).
           signOptions: { expiresIn: '15m' },
           verifyOptions: { algorithms: ['HS256'] },
@@ -36,6 +36,7 @@ import { LoginLimiter } from './login-limiter.js';
     EmailTokensService,
     MailService,
     LoginLimiter,
+    EmailLimiter,
     AuthGuard,
     AdminGuard,
   ],
