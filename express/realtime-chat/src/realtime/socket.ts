@@ -2,6 +2,7 @@ import type { Server as HttpServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import { z, ZodError } from "zod";
 import { verifyToken } from "../lib/auth.js";
+import { corsOrigins, isSocketOriginAllowed } from "../lib/cors-origins.js";
 import { prisma } from "../lib/db.js";
 import { AppError } from "../lib/errors.js";
 import { recentMessages } from "../lib/history.js";
@@ -64,7 +65,10 @@ function handle<S extends z.ZodType>(
 }
 
 export function attachSocketServer(httpServer: HttpServer) {
-  const io = new Server(httpServer, { cors: { origin: "*" } });
+  const io = new Server(httpServer, {
+    cors: { origin: corsOrigins() },
+    allowRequest: (req, callback) => callback(null, isSocketOriginAllowed(req)),
+  });
 
   // Runs once per connection, before "connection". The client sends its access token in
   // io(url, { auth: { token } }). A rejected handshake reaches the client as connect_error.
@@ -74,7 +78,7 @@ export function attachSocketServer(httpServer: HttpServer) {
       if (typeof token !== "string") {
         throw new AppError(401, "UNAUTHENTICATED", "Missing token");
       }
-      const { id, exp } = verifyToken(token);
+      const { id, exp } = await verifyToken(token);
       const { name } = await fetchProfile(token);
       socket.data = { user: { id, name }, exp };
       next();

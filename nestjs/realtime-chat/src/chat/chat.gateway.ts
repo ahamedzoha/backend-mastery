@@ -13,6 +13,7 @@ import { z, ZodError } from 'zod';
 import { ProfilesService } from '../auth/profiles.service.js';
 import { TokensService } from '../auth/tokens.service.js';
 import { AppException } from '../common/app.exception.js';
+import { corsOrigins, isSocketOriginAllowed } from '../common/cors-origins.js';
 import { RateWindows } from '../common/rate-windows.js';
 import { type ChatUser, PresenceService } from './presence.service.js';
 import { RoomsService } from './rooms.service.js';
@@ -36,7 +37,10 @@ type ChatSocket = Socket<any, any, any, SocketData>;
 const channel = (roomId: number) => `room:${roomId}`;
 
 // No port: the gateway shares the HTTP server (and port) with the REST routes.
-@WebSocketGateway({ cors: { origin: '*' } })
+@WebSocketGateway({
+  cors: { origin: corsOrigins() },
+  allowRequest: (req, callback) => callback(null, isSocketOriginAllowed(req)),
+})
 export class ChatGateway implements OnGatewayInit, OnGatewayDisconnect {
   @WebSocketServer() private readonly server: Server;
   private readonly logger = new Logger('Chat');
@@ -144,7 +148,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayDisconnect {
     if (typeof token !== 'string') {
       throw new AppException(401, 'UNAUTHENTICATED', 'Missing token');
     }
-    const { id, exp } = this.tokens.verify(token);
+    const { id, exp } = await this.tokens.verify(token);
     const { name } = await this.profiles.fetch(token);
     socket.data = { user: { id, name }, exp };
   }

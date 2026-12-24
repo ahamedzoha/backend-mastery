@@ -6,13 +6,13 @@ Live at **https://nest-chat.azazahamed.com** (tokens from https://nest-auth.azaz
 
 **Demo page:** open the app's root URL in a browser (served with `useStaticAssets` from `public/`, an identical copy of the Express app's page). `GET /client-config` tells the page its framework, auth URL and the other framework's demo (`PEER_DEMO_URL`).
 
-The same chat as [`express/realtime-chat`](../../express/realtime-chat): the same events, acks, error codes and HTTP routes. The protocol is documented in the [Express README](../../express/realtime-chat/README.md#protocol). Tokens come from the week 2 auth service ([`nestjs/auth-system`](../auth-system)), verified with the same `JWT_SECRET`.
+The same chat as [`express/realtime-chat`](../../express/realtime-chat): the same events, acks, error codes and HTTP routes. The protocol is documented in the [Express README](../../express/realtime-chat/README.md#protocol). Tokens come from the week 2 auth service ([`nestjs/auth-system`](../auth-system)), verified with the public key it publishes.
 
 ## Run it
 
 ```bash
 docker compose up -d                    # from the repo root: Postgres
-# Start the week 2 auth service first (nestjs/auth-system on :3102), with the same JWT_SECRET.
+# Start the week 2 auth service first (nestjs/auth-system on :3102).
 cp .env.example .env
 npm install
 npm run migration:run
@@ -23,7 +23,7 @@ npm run start:dev                       # http://localhost:3103/health
 cd tools/chat-smoke && npm install && npm run nest
 ```
 
-The variables are the same as Express: `DATABASE_URL`, `JWT_SECRET` (the auth service's) and `AUTH_URL`.
+The variables are the same as Express: `DATABASE_URL`, `AUTH_URL` and the optional `CORS_ORIGINS`.
 
 ## Structure
 
@@ -32,7 +32,7 @@ src/
 ├── main.ts                     validation pipe, exception filter, CORS. Gateways use the IoAdapter by default
 ├── app.module.ts               TypeORM + ChatModule
 ├── auth/
-│   ├── auth.module.ts          JwtModule (verify only), exports the services and guards
+│   ├── auth.module.ts          exports the services and guards
 │   ├── tokens.service.ts       verify the auth service's tokens
 │   ├── profiles.service.ts     GET AUTH_URL/auth/me for display names
 │   └── auth.guards.ts          AuthGuard, AdminGuard (HTTP)

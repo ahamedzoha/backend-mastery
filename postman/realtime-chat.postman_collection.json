@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "6a0f3c52-1d0b-4f0e-9b8e-7e1c2a9d4c31",
     "name": "Real-time chat",
-    "description": "Week 3 real-time chat, HTTP side. One collection for both frameworks: pick the **Express** or **NestJS** environment.\n\n**Before the first run:** start the matching week 2 auth service (`authUrl`) with the same `JWT_SECRET`, seed both, and start the chat app.\n\n- Tokens come from the auth service: **Setup** registers a user and logs in the admin.\n- The Socket.IO side (join, messages, presence, join/leave events) can't run in a Postman collection export or in newman. Use `node tools/chat-smoke/smoke.mjs <chatUrl> <authUrl>` (36 checks), or open a Socket.IO request in the Postman app by hand.\n- Every error uses `{ \"error\": { \"code\" } }` (checked on every request).",
+    "description": "Week 3 real-time chat, HTTP side. One collection for both frameworks: pick the **Express** or **NestJS** environment.\n\n**Before the first run:** start the matching week 2 auth service (`authUrl`), seed both, and start the chat app.\n\n- Tokens come from the auth service: **Setup** registers a user and logs in the admin.\n- The Socket.IO side (join, messages, presence, join/leave events) can't run in a Postman collection export or in newman. Use `node tools/chat-smoke/smoke.mjs <chatUrl> <authUrl>` (36 checks), or open a Socket.IO request in the Postman app by hand.\n- Every error uses `{ \"error\": { \"code\" } }` (checked on every request).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {

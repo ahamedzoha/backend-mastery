@@ -11,8 +11,8 @@ const url = new URL(
 );
 if (!url.pathname.endsWith('_test')) url.pathname += '_test';
 process.env.DATABASE_URL = url.toString();
-// Always this one, whatever .env says: tests shouldn't depend on your local secret.
-process.env.JWT_SECRET = 'e2e-only-secret-of-at-least-32-characters';
+// Set here, whatever .env says, so tests don't depend on your local settings.
+process.env.CORS_ORIGINS = 'https://allowed.example';
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },

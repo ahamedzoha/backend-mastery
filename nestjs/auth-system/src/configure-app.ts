@@ -1,6 +1,7 @@
 import { StandardSchemaValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
+import { corsOrigins } from './common/cors-origins.js';
 import { ValidationException } from './common/validation.js';
 
 /** Everything main.ts sets up besides listening. The e2e tests call it too, so they run the app as production does. */
@@ -12,7 +13,10 @@ export function configureApp(app: NestExpressApplication) {
   const proxyHops = Number(process.env.TRUST_PROXY ?? 0);
   if (proxyHops > 0) app.set('trust proxy', proxyHops);
   // Browsers hide most response headers from JavaScript; expose the one the 429 sets.
-  app.enableCors({ exposedHeaders: ['Retry-After'] });
+  app.enableCors({
+    origin: corsOrigins(),
+    exposedHeaders: ['Retry-After'],
+  });
 
   // Validates every @Body({ schema }), @Query({ schema }) and @Param(..., { schema }).
   // The factory keeps Zod's issues, so the 400 body matches Express ({ code, details }).

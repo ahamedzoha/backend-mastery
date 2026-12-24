@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
+import { corsOrigins } from "./lib/cors-origins.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
 import { healthRouter } from "./routes/health.js";
 import { categoriesRouter } from "./routes/categories.js";
@@ -13,7 +14,7 @@ export function createApp() {
   const app = express();
 
   app.use(helmet());
-  app.use(cors());
+  app.use(cors({ origin: corsOrigins() }));
   app.use(express.json());
 
   app.use("/health", healthRouter);

@@ -25,7 +25,8 @@ Emails (verification, password reset) land in Mailpit at http://localhost:8025.
 | Variable | What it's for |
 |---|---|
 | `DATABASE_URL` | Postgres connection string |
-| `JWT_SECRET` | Signs the access tokens. At least 32 characters, or the app refuses to start: `openssl rand -hex 32` |
+| `JWT_PRIVATE_KEY` | Signs the access tokens: base64 of an RSA private key's PEM, 2048 bits or more, or the app refuses to start. `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \| openssl base64 -A` |
+| `CORS_ORIGINS` | Other sites whose pages may call this API, comma-separated (the chat demo page). Empty: none |
 | `SMTP_URL` | Where emails go (`smtp://localhost:1025` is Mailpit). Unset: the email is printed in dev, and only a warning is logged in production, because the body holds a token |
 | `MAIL_FROM` | Sender address |
 | `PUBLIC_URL` | Base URL for the links in emails |
@@ -36,6 +37,7 @@ Emails (verification, password reset) land in Mailpit at http://localhost:8025.
 | Method | Path | Who | What |
 |---|---|---|---|
 | GET | `/health` | public | `{ "status": "ok" }` |
+| GET | `/.well-known/jwks.json` | public | The public key that verifies the access tokens |
 | POST | `/auth/register` | public | Creates a customer, returns `{ accessToken, refreshToken, user }` and sends a verification email |
 | POST | `/auth/login` | public, rate limited | Returns `{ accessToken, refreshToken, user }`. Each login is a new session |
 | POST | `/auth/refresh` | refresh token | Trades a refresh token for a new pair. Reusing an old one revokes the whole session |
@@ -58,7 +60,7 @@ Every error has the shape `{ "error": { "code", "message" } }`.
 ## How it works
 
 - **Passwords:** argon2id (19 MiB, 2 passes, 1 thread, OWASP's minimum, sized for a 384 MB container). Logins for unknown emails still verify against a dummy hash, so both failures take the same time and get the same 401.
-- **Access tokens:** HS256 JWTs that last 15 minutes. The server never looks them up, so logout can't revoke one. That's why they are short.
+- **Access tokens:** RS256 JWTs that last 15 minutes. Only this service has the private key. Other services verify with the published public key, so none of them can mint a token. The server never looks them up, so logout can't revoke one. That's why they are short.
 - **Refresh tokens:** 32 random bytes. Only the SHA-256 hash is stored. Each login starts a token family (one per device). `/auth/refresh` revokes the token and issues the next one in a transaction, with a conditional update, so two racing requests can't both win. A token that was already used means it was copied, so the whole family is revoked. Unknown, expired and reused tokens all get the same 401.
 - **Email tokens:** hashed and single-use like refresh tokens, and typed (a reset token can't verify an email). Verification lasts 24 hours, reset 1 hour, and only the newest link works.
 - **Email links:** opening the link is a GET and changes nothing, because mail scanners open links on their own. The button on the page sends the POST that verifies. Creating a link retires the older ones under a per-user lock, so requests at the same moment still leave one live link.

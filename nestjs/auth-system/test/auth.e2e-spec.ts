@@ -1,3 +1,4 @@
+import { createHmac, createPublicKey, verify } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { DataSource, IsNull } from 'typeorm';
@@ -49,6 +50,69 @@ async function tokenFromEmail(to: string, subject: string) {
 
 const refresh = (refreshToken: string) =>
   http().post('/auth/refresh').send({ refreshToken });
+
+describe('access tokens', () => {
+  it('are signed with the key published at /.well-known/jwks.json, without its private half', async () => {
+    const { accessToken } = await register();
+    const { body } = await http().get('/.well-known/jwks.json').expect(200);
+    expect(Object.keys(body.keys[0]).sort()).toEqual([
+      'alg',
+      'e',
+      'kid',
+      'kty',
+      'n',
+      'use',
+    ]);
+
+    const [head, payload, signature] = accessToken.split('.');
+    expect(JSON.parse(Buffer.from(head, 'base64url').toString())).toMatchObject(
+      {
+        alg: 'RS256',
+        kid: body.keys[0].kid,
+      },
+    );
+    const publicKey = createPublicKey({ key: body.keys[0], format: 'jwk' });
+    expect(
+      verify(
+        'sha256',
+        Buffer.from(`${head}.${payload}`),
+        publicKey,
+        Buffer.from(signature, 'base64url'),
+      ),
+    ).toBe(true);
+  });
+
+  it("can't be forged by using the public key as an HS256 secret", async () => {
+    const { user } = await register();
+    const { body } = await http().get('/.well-known/jwks.json');
+    const pem = createPublicKey({ key: body.keys[0], format: 'jwk' }).export({
+      type: 'spki',
+      format: 'pem',
+    });
+    const part = (value: object) =>
+      Buffer.from(JSON.stringify(value)).toString('base64url');
+    const unsigned = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: String(user.id), role: 'ADMIN', exp: 9999999999 })}`;
+    const forged = `${unsigned}.${createHmac('sha256', pem).update(unsigned).digest('base64url')}`;
+    const res = await http()
+      .get('/admin/users')
+      .set('authorization', `Bearer ${forged}`);
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('INVALID_TOKEN');
+  });
+});
+
+describe('cross-origin requests', () => {
+  it('are allowed only from CORS_ORIGINS', async () => {
+    const from = (origin: string) =>
+      http().get('/health').set('origin', origin);
+    const allowed = await from('https://allowed.example');
+    expect(allowed.headers['access-control-allow-origin']).toBe(
+      'https://allowed.example',
+    );
+    const other = await from('https://evil.example');
+    expect(other.headers['access-control-allow-origin']).toBeUndefined();
+  });
+});
 
 describe('refresh tokens', () => {
   it('a reused refresh token revokes its whole family', async () => {

@@ -81,7 +81,7 @@ Both builds pass the same 178 Postman assertions. Five parallel refreshes with o
 
 **What was the same.** The protocol (event names, payloads, the ack shape and the error codes), the HTTP routes, the in-memory presence logic (word for word, as a class in Express and a provider in Nest), the schema (rooms, and messages with an index on `roomId, id`), and the auth model:
 - the chat apps have no users of their own
-- they verify the week 2 access tokens with the auth service's `JWT_SECRET`
+- they verify the week 2 access tokens with the auth service's public key
 - they fetch display names once per connection from `AUTH_URL/auth/me`
 
 One smoke client (`tools/chat-smoke`, 36 checks with real sockets) and one Postman collection (43 assertions) pass against both, locally and live.
