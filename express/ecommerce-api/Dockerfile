@@ -13,10 +13,21 @@ ENV NODE_ENV=production
 ENV CHECKPOINT_DISABLE=1
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+# The Prisma CLI is here for `migrate deploy` only. Drop what that never uses: Studio's React UI, a
+# bundled Postgres, TypeScript, and the engines for other databases. In the same RUN as the
+# install, because files deleted in a later layer still count towards the image size.
+RUN npm ci --omit=dev && npm cache clean --force \
+  && rm -rf node_modules/@electric-sql node_modules/typescript node_modules/@typescript \
+    node_modules/@types node_modules/react node_modules/react-dom node_modules/elkjs \
+    node_modules/@visx node_modules/mysql2 node_modules/lodash \
+  && for db in sqlserver mysql sqlite cockroachdb; do \
+    rm -f node_modules/@prisma/client/runtime/*."$db".*; done
 # prisma migrate deploy reads the config, the schema and the migrations folder.
 COPY prisma.config.ts ./
 COPY prisma ./prisma
+# Fail the build, not the deploy, if a Prisma update starts needing something removed above:
+# without a database the CLI must get as far as "can't reach database server" (P1001).
+RUN DATABASE_URL=postgresql://x@127.0.0.1:1/x ./node_modules/.bin/prisma migrate deploy 2>&1 | grep -q P1001
 COPY --from=build /app/dist ./dist
 USER node
 EXPOSE 3001

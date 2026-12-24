@@ -6,6 +6,14 @@ on:
   pull_request:
 
 jobs:
+  demo-page:
+    name: chat demo pages match
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # Each chat app ships its own copy of the demo page, so it can deploy on its own.
+      - run: diff -r express/realtime-chat/public nestjs/realtime-chat/public
+
   test:
     name: ${{ matrix.project }}
     runs-on: ubuntu-latest
