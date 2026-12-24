@@ -14,7 +14,7 @@ export type AuthRequest = Request & { user?: AuthUser };
 export class AuthGuard implements CanActivate {
   constructor(private readonly tokens: TokensService) {}
 
-  canActivate(context: ExecutionContext) {
+  async canActivate(context: ExecutionContext) {
     const req = context.switchToHttp().getRequest<AuthRequest>();
     const header = req.get('authorization');
     const token = header?.startsWith('Bearer ')
@@ -23,7 +23,7 @@ export class AuthGuard implements CanActivate {
     if (!token) {
       throw new AppException(401, 'UNAUTHENTICATED', 'Missing bearer token');
     }
-    const { id, role } = this.tokens.verify(token);
+    const { id, role } = await this.tokens.verify(token);
     req.user = { id, role };
     return true;
   }

@@ -111,6 +111,44 @@
       ]
     },
     {
+      "name": "Public key (JWKS)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/.well-known/jwks.json",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            ".well-known",
+            "jwks.json"
+          ]
+        },
+        "description": "The public key other services verify access tokens with. Never the private half (`d`).",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('publishes an RS256 key, public half only', () => {",
+              "  const [key] = pm.response.json().keys;",
+              "  pm.expect(key.alg).to.eql('RS256');",
+              "  pm.expect(key).to.not.have.property('d');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Auth",
       "description": "Register, log in, and read the current user. Passwords are hashed with argon2id. Access tokens last 15 minutes. Register and Login also return a refresh token (see Sessions).",
       "item": [

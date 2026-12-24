@@ -12,14 +12,14 @@ declare global {
 }
 
 /** 401 unless the request has a valid `Authorization: Bearer <token>` header from the auth service. */
-export const requireAuth: RequestHandler = (req, _res, next) => {
+export const requireAuth: RequestHandler = async (req, _res, next) => {
   const header = req.get("authorization");
   const token = header?.startsWith("Bearer ")
     ? header.slice("Bearer ".length)
     : undefined;
   if (!token)
     throw new AppError(401, "UNAUTHENTICATED", "Missing bearer token");
-  const { id, role } = verifyToken(token);
+  const { id, role } = await verifyToken(token);
   req.user = { id, role };
   next();
 };

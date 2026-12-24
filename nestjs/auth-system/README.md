@@ -17,7 +17,7 @@ npm run db:seed                 # admin@auth.test / admin-password
 npm run start:dev               # http://localhost:3102/health
 ```
 
-Emails land in Mailpit at http://localhost:8025. The environment variables are the same as in Express (`DATABASE_URL`, `JWT_SECRET`, `SMTP_URL`, `MAIL_FROM`, `PUBLIC_URL`, `TRUST_PROXY`), see `.env.example`.
+Emails land in Mailpit at http://localhost:8025. The environment variables are the same as in Express (`DATABASE_URL`, `JWT_PRIVATE_KEY`, `CORS_ORIGINS`, `SMTP_URL`, `MAIL_FROM`, `PUBLIC_URL`, `TRUST_PROXY`), see `.env.example`.
 
 ## Scripts
 

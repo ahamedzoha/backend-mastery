@@ -1,6 +1,8 @@
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
+import { corsOrigins } from "./lib/cors-origins.js";
+import { signingKeys } from "./lib/signing-keys.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
 import { healthRouter } from "./routes/health.js";
 import { adminRouter } from "./routes/admin.js";
@@ -18,10 +20,14 @@ export function createApp() {
 
   app.use(helmet());
   // Browsers hide most response headers from JavaScript; expose the one the 429 sets.
-  app.use(cors({ exposedHeaders: ["Retry-After"] }));
+  app.use(cors({ origin: corsOrigins(), exposedHeaders: ["Retry-After"] }));
   app.use(express.json());
 
   app.use("/health", healthRouter);
+  // The public key, in the standard place. Other services (the chat apps) verify our tokens with it.
+  app.get("/.well-known/jwks.json", (_req, res) => {
+    res.set("Cache-Control", "public, max-age=300").json(signingKeys().jwks);
+  });
   app.use("/auth", authRouter);
   app.use("/admin", adminRouter);
   app.use(notFound);

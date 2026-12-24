@@ -6,13 +6,13 @@ Live at **https://express-chat.azazahamed.com** (tokens from https://express-aut
 
 **Demo page:** open the app's root URL in a browser. You can create an account or sign in (against the auth service), pick a room and chat. Open a second window (each tab keeps its own session) with another account to see messages, join/leave notices and presence arrive live. The **Socket events** panel shows every event and ack as it happens. It's plain HTML, CSS and JS in `public/`, with no build step, and the NestJS app serves an identical copy.
 
-Chat rooms with real-time messages, join and leave notifications, presence and message history. There are no users here: the week 2 auth service ([`express/auth-system`](../auth-system)) issues the tokens, and chat verifies them with the same `JWT_SECRET`. The NestJS version in [`nestjs/realtime-chat`](../../nestjs/realtime-chat) speaks the same protocol, and the same smoke client passes against both.
+Chat rooms with real-time messages, join and leave notifications, presence and message history. There are no users here: the week 2 auth service ([`express/auth-system`](../auth-system)) issues the tokens, and chat verifies them with the public key that service publishes, so chat holds no secret. The NestJS version in [`nestjs/realtime-chat`](../../nestjs/realtime-chat) speaks the same protocol, and the same smoke client passes against both.
 
 ## Run it
 
 ```bash
 docker compose up -d                    # from the repo root: Postgres
-# Start the week 2 auth service first (express/auth-system on :3002), with the same JWT_SECRET.
+# Start the week 2 auth service first (express/auth-system on :3002).
 cp .env.example .env
 npm install
 npm run db:migrate && npm run db:generate
@@ -26,8 +26,8 @@ cd tools/chat-smoke && npm install && npm run express
 | Variable | What it's for |
 |---|---|
 | `DATABASE_URL` | Postgres connection string |
-| `JWT_SECRET` | The **auth service's** secret, so chat can verify its access tokens |
-| `AUTH_URL` | The auth service. Chat reads each user's display name from its `/auth/me` once per connection |
+| `CORS_ORIGINS` | Optional: other sites whose pages may call the API or open a socket, comma-separated |
+| `AUTH_URL` | The auth service. Chat verifies tokens with the public key from its `/.well-known/jwks.json`, and reads each user's display name from its `/auth/me` once per connection |
 | `PUBLIC_AUTH_URL` | Optional: the auth service as the browser sees it, if different from `AUTH_URL` |
 | `PEER_DEMO_URL` | Optional: the demo page links to the same chat on the other framework |
 

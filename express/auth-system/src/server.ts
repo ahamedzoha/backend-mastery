@@ -1,7 +1,7 @@
 import { createApp } from "./app.js";
-import { jwtSecret } from "./lib/auth.js";
+import { signingKeys } from "./lib/signing-keys.js";
 
-jwtSecret();
+signingKeys();
 
 const port = Number(process.env.PORT ?? 3002);
 

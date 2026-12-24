@@ -1,40 +1,58 @@
-import jwt from "jsonwebtoken";
+import { createRemoteJWKSet, errors, jwtVerify } from "jose";
 import { z } from "zod";
 import { AppError } from "./errors.js";
 
 export type Role = "CUSTOMER" | "ADMIN";
 export type AuthUser = { id: number; role: Role };
 
-// The access tokens come from the week 2 auth service. This app shares its JWT_SECRET,
-// so it can verify them itself, with no call to the auth service per request.
 const tokenPayload = z.object({
   sub: z.coerce.number().int().positive(),
   role: z.enum(["CUSTOMER", "ADMIN"]),
   exp: z.number(),
 });
 
-// Read lazily so importing the app (e.g. in tests) doesn't require the secret.
-// server.ts calls it once at startup, so the app refuses to start with a weak secret.
-export function jwtSecret() {
-  const secret = process.env.JWT_SECRET ?? "";
-  // One captured token is enough to guess a short secret offline, and then sign admin tokens.
-  if (secret.length < 32) {
-    throw new Error(
-      "JWT_SECRET must be at least 32 characters. Generate one: openssl rand -hex 32",
-    );
-  }
-  return secret;
+// The week 2 auth service signs access tokens with a private key only it has. This app verifies
+// them with the public key it publishes, so it holds no secret and can't mint tokens itself.
+// The key is fetched on first use, cached, and fetched again when a token names a key it doesn't know.
+let keySet: ReturnType<typeof createRemoteJWKSet> | undefined;
+function authServiceKeys() {
+  const authUrl = process.env.AUTH_URL ?? "http://localhost:3002";
+  keySet ??= createRemoteJWKSet(new URL(`${authUrl}/.well-known/jwks.json`));
+  return keySet;
 }
 
+// What makes a token bad, as opposed to not being able to fetch the key to check it with.
+const badToken = [
+  errors.JWSInvalid,
+  errors.JWSSignatureVerificationFailed,
+  errors.JWTInvalid,
+  errors.JWTExpired,
+  errors.JWTClaimValidationFailed,
+  errors.JOSEAlgNotAllowed,
+  errors.JOSENotSupported,
+  errors.JWKSNoMatchingKey,
+  z.ZodError,
+];
+
 /** The user behind a valid access token, plus when it expires (seconds since the epoch). */
-export function verifyToken(token: string): AuthUser & { exp: number } {
-  const secret = jwtSecret();
+export async function verifyToken(
+  token: string,
+): Promise<AuthUser & { exp: number }> {
   try {
-    const payload = tokenPayload.parse(
-      jwt.verify(token, secret, { algorithms: ["HS256"] }),
+    const { payload } = await jwtVerify(token, authServiceKeys(), {
+      algorithms: ["RS256"],
+    });
+    const { sub, role, exp } = tokenPayload.parse(payload);
+    return { id: sub, role, exp };
+  } catch (err) {
+    if (badToken.some((type) => err instanceof type)) {
+      throw new AppError(401, "INVALID_TOKEN", "Token is invalid or expired");
+    }
+    console.error("Could not fetch the auth service's public key:", err);
+    throw new AppError(
+      503,
+      "AUTH_UNAVAILABLE",
+      "The auth service is not reachable",
     );
-    return { id: payload.sub, role: payload.role, exp: payload.exp };
-  } catch {
-    throw new AppError(401, "INVALID_TOKEN", "Token is invalid or expired");
   }
 }

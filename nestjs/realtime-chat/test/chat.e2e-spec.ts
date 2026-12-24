@@ -1,31 +1,26 @@
 import type { INestApplication } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import type { AddressInfo } from 'node:net';
+import { generateKeyPair, SignJWT } from 'jose';
 import { io as connectClient, type Socket } from 'socket.io-client';
 import { DataSource } from 'typeorm';
-import { ProfilesService } from '../src/auth/profiles.service.js';
 import { Room } from '../src/chat/room.entity.js';
 import { createTestApp } from './create-app.js';
+import { startFakeAuthService } from './fake-auth-service.js';
 
-// No auth service in tests: the display name lookup returns a fixed profile.
-const fakeProfiles = {
-  fetch: async () => ({ id: 0, name: 'Tester' }),
-};
+const auth = await startFakeAuthService();
+const { token } = auth;
+process.env.AUTH_URL = auth.url;
 
 // Real Socket.IO gateway on a random port, real client, real database.
 let app: INestApplication;
-let jwt: JwtService;
 let url: string;
 let roomId: number;
 const sockets: Socket[] = [];
 
 beforeAll(async () => {
-  app = await createTestApp((b) =>
-    b.overrideProvider(ProfilesService).useValue(fakeProfiles),
-  );
+  app = await createTestApp();
   await app.listen(0);
   url = `http://localhost:${(app.getHttpServer().address() as AddressInfo).port}`;
-  jwt = app.get(JwtService, { strict: false });
   roomId = (
     await app
       .get(DataSource)
@@ -37,21 +32,16 @@ beforeAll(async () => {
 afterAll(async () => {
   for (const socket of sockets) socket.close();
   await app.close();
+  auth.close();
 });
 
-/** An access token like the auth service issues, signed with the shared secret. */
-const token = (userId: number, expiresInSeconds = 900) =>
-  jwt.sign(
-    { sub: String(userId), role: 'CUSTOMER' },
-    { expiresIn: expiresInSeconds },
-  );
-
-function connect(authToken?: string) {
+function connect(authToken?: string, origin?: string) {
   return new Promise<Socket>((resolve, reject) => {
     const socket = connectClient(url, {
       auth: authToken ? { token: authToken } : {},
       transports: ['websocket'],
       reconnection: false,
+      extraHeaders: origin ? { origin } : undefined,
     });
     sockets.push(socket);
     socket.once('connect', () => resolve(socket));
@@ -67,7 +57,7 @@ describe('chat acks', () => {
   });
 
   it("refuses a message to a room the socket hasn't joined", async () => {
-    const socket = await connect(token(1));
+    const socket = await connect(await token(1));
     const ack = await socket.emitWithAck('message:send', {
       roomId,
       text: 'hi',
@@ -80,7 +70,7 @@ describe('chat acks', () => {
 
   it('refuses a message once the socket has outlived its token', async () => {
     // Valid when the socket connects, expired 2 seconds later.
-    const socket = await connect(token(2, 2));
+    const socket = await connect(await token(2, 2));
     expect((await socket.emitWithAck('room:join', { roomId })).ok).toBe(true);
     expect(
       (await socket.emitWithAck('message:send', { roomId, text: 'before' })).ok,
@@ -98,14 +88,14 @@ describe('chat acks', () => {
   });
 
   it('answers bad input with VALIDATION in the ack', async () => {
-    const socket = await connect(token(3));
+    const socket = await connect(await token(3));
     const ack = await socket.emitWithAck('room:join', { roomId: 'general' });
     expect(ack.ok).toBe(false);
     expect(ack.error.code).toBe('VALIDATION');
   });
 
   it('limits how fast one user can send, across all their tabs', async () => {
-    const tabs = [await connect(token(4)), await connect(token(4))];
+    const tabs = [await connect(await token(4)), await connect(await token(4))];
     for (const tab of tabs) await tab.emitWithAck('room:join', { roomId });
     const acks = await Promise.all(
       Array.from({ length: 24 }, (_, i) =>
@@ -120,5 +110,33 @@ describe('chat acks', () => {
     expect(refused.map((ack) => ack.error.code)).toEqual(
       Array(4).fill('TOO_MANY_REQUESTS'),
     );
+  });
+
+  it("rejects tokens the auth service didn't sign", async () => {
+    // Signed by someone else, claiming the real key's id.
+    const other = await generateKeyPair('RS256');
+    const stolenId = await token(5, 900, other.privateKey);
+    // The public key used as an HS256 secret, the classic mix-up.
+    const hs256 = await new SignJWT({ role: 'ADMIN' })
+      .setProtectedHeader({ alg: 'HS256', kid: auth.jwk.kid })
+      .setSubject('5')
+      .setExpirationTime('15m')
+      .sign(new TextEncoder().encode(JSON.stringify(auth.jwk)));
+    for (const forged of [stolenId, hs256]) {
+      await expect(connect(forged)).rejects.toMatchObject({
+        data: { code: 'INVALID_TOKEN' },
+      });
+      const res = await fetch(`${url}/rooms`, {
+        headers: { authorization: `Bearer ${forged}` },
+      });
+      expect(res.status).toBe(401);
+    }
+  });
+
+  it('accepts sockets from its own pages and CORS_ORIGINS, not from other sites', async () => {
+    const good = await token(6);
+    await connect(good, url);
+    await connect(good, 'https://allowed.example');
+    await expect(connect(good, 'https://evil.example')).rejects.toThrow();
   });
 });

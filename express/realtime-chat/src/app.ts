@@ -2,6 +2,7 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { fileURLToPath } from "node:url";
+import { corsOrigins } from "./lib/cors-origins.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
 import { healthRouter } from "./routes/health.js";
 import { roomsRouter } from "./routes/rooms.js";
@@ -32,7 +33,7 @@ export function createApp() {
       },
     }),
   );
-  app.use(cors());
+  app.use(cors({ origin: corsOrigins() }));
   app.use(express.json());
 
   app.use("/health", healthRouter);
