@@ -12,13 +12,36 @@ datasource db {
   schemas  = ["auth", "products"]
 }
 
+enum Role {
+  OWNER
+  MEMBER
+
+  @@schema("auth")
+}
+
+// A customer company. Everything in the platform belongs to one.
+model Tenant {
+  id        Int      @id @default(autoincrement())
+  name      String
+  createdAt DateTime @default(now())
+
+  users User[]
+
+  @@schema("auth")
+}
+
 model User {
   id           Int      @id @default(autoincrement())
   email        String   @unique
   passwordHash String
   name         String
+  tenantId     Int
+  role         Role
   createdAt    DateTime @default(now())
 
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
   @@schema("auth")
 }
 
@@ -26,9 +49,13 @@ model Product {
   id         Int      @id @default(autoincrement())
   name       String
   priceCents Int
+  // The company it belongs to. Postgres itself hides rows of other companies: see the
+  // tenant_isolation policy in the tenants migration, and forTenant() in src/products/db.ts.
+  tenantId   Int
   // Auth-service id of the user who added it. Not a foreign key: users belong to another service.
   createdBy  Int
   createdAt  DateTime @default(now())
 
+  @@index([tenantId])
   @@schema("products")
 }
