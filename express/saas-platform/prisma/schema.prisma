@@ -1,0 +1,34 @@
+// Prisma 7: the client is generated into src/ so tsc compiles it with the app.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// One Postgres schema per service. A service only touches its own tables, and there are no foreign
+// keys between schemas: a service keeps the other's id and asks it for the rest. That's what would
+// let one of them move to its own database later.
+datasource db {
+  provider = "postgresql"
+  schemas  = ["auth", "products"]
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  passwordHash String
+  name         String
+  createdAt    DateTime @default(now())
+
+  @@schema("auth")
+}
+
+model Product {
+  id         Int      @id @default(autoincrement())
+  name       String
+  priceCents Int
+  // Auth-service id of the user who added it. Not a foreign key: users belong to another service.
+  createdBy  Int
+  createdAt  DateTime @default(now())
+
+  @@schema("products")
+}

@@ -19,6 +19,9 @@ One collection per project. Both frameworks build the same API, so each collecti
 | `chat-nestjs.postman_environment.json` | `baseUrl` = `http://localhost:3103`, `authUrl` = `http://localhost:3102` |
 | `chat-express-live.postman_environment.json` | `baseUrl` = `https://express-chat.azazahamed.com`, `authUrl` = `https://express-auth.azazahamed.com` |
 | `chat-nestjs-live.postman_environment.json` | `baseUrl` = `https://nest-chat.azazahamed.com`, `authUrl` = `https://nest-auth.azazahamed.com` |
+| `saas-platform.postman_collection.json` | Week 4 requests, all through the gateway |
+| `saas-express.postman_environment.json` | `baseUrl` = `http://localhost:3004` |
+| `saas-nestjs.postman_environment.json` | `baseUrl` = `http://localhost:3104` |
 
 The auth collection's **Email** folder reads verification and reset emails from Mailpit's API (`mailpitUrl`, default `http://localhost:8025`), so start it with `docker compose up -d` first.
 

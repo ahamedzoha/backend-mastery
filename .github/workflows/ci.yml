@@ -42,6 +42,7 @@ jobs:
           - nestjs/auth-system
           - express/realtime-chat
           - nestjs/realtime-chat
+          - express/saas-platform
           # Add each project here when it is scaffolded.
     defaults:
       run:
