@@ -3,7 +3,11 @@ import { errors, type JWTVerifyGetKey, jwtVerify } from "jose";
 import { z } from "zod";
 import { AppError } from "./errors.js";
 
-export type AuthUser = { id: number };
+export type AuthUser = {
+  id: number;
+  tenantId: number;
+  role: "OWNER" | "MEMBER";
+};
 
 // Teach TypeScript that requireAuth adds req.user.
 declare global {
@@ -14,7 +18,11 @@ declare global {
   }
 }
 
-const tokenPayload = z.object({ sub: z.coerce.number().int().positive() });
+const tokenPayload = z.object({
+  sub: z.coerce.number().int().positive(),
+  tenantId: z.number().int().positive(),
+  role: z.enum(["OWNER", "MEMBER"]),
+});
 
 // What makes a token bad, as opposed to not being able to fetch the key to check it with.
 const badToken = [
@@ -47,7 +55,8 @@ export const requireAuth =
         keys,
         { algorithms: ["RS256"] },
       );
-      req.user = { id: tokenPayload.parse(payload).sub };
+      const { sub, tenantId, role } = tokenPayload.parse(payload);
+      req.user = { id: sub, tenantId, role };
     } catch (err) {
       if (badToken.some((type) => err instanceof type)) {
         throw new AppError(401, "INVALID_TOKEN", "Token is invalid or expired");
@@ -61,3 +70,10 @@ export const requireAuth =
     }
     next();
   };
+/** 403 unless the user owns their company's account. Use after requireAuth. */
+export const requireOwner: RequestHandler = (req, _res, next) => {
+  if (req.user?.role !== "OWNER") {
+    throw new AppError(403, "FORBIDDEN", "Only the owner can do this");
+  }
+  next();
+};

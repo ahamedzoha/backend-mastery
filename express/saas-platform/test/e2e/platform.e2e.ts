@@ -1,74 +1,25 @@
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import type { RequestListener } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createAuth } from "../../src/auth/app.js";
 import { createGateway } from "../../src/gateway/app.js";
 import { proxyTo } from "../../src/gateway/proxy.js";
-import { createProducts } from "../../src/products/app.js";
-import { prisma } from "../../src/shared/db.js";
 import { createService } from "../../src/shared/service.js";
+import { listen, startPlatform, stopPlatform } from "./harness.js";
 
-// The real services on random ports, talking to each other over HTTP.
-const servers: Server[] = [];
-async function listen(app: RequestListener) {
-  const server = createServer(app);
-  servers.push(server);
-  await new Promise<void>((resolve) => server.listen(0, resolve));
-  const { port } = server.address() as AddressInfo;
-  return { server, url: `http://localhost:${port}` };
-}
-const stop = (server: Server) =>
-  new Promise((resolve) => {
-    server.close(resolve);
-    server.closeAllConnections();
-  });
-
+let platform: Awaited<ReturnType<typeof startPlatform>>;
+let call: typeof platform.call;
 let gateway: string;
 let authUrl: string;
-let products: { server: Server; url: string };
-
-async function call(
-  path: string,
-  options: { token?: string; body?: unknown } = {},
-) {
-  const res = await fetch(gateway + path, {
-    method: options.body === undefined ? "GET" : "POST",
-    headers: {
-      "content-type": "application/json",
-      ...(options.token && { authorization: `Bearer ${options.token}` }),
-    },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
-  return { status: res.status, body: await res.json(), headers: res.headers };
-}
-
-async function newUser() {
-  const { body } = await call("/auth/register", {
-    body: {
-      email: `${crypto.randomUUID()}@example.com`,
-      password: "correct-horse-battery",
-      name: "Ada",
-    },
-  });
-  return { token: body.accessToken as string, user: body.user };
-}
 
 beforeAll(async () => {
-  authUrl = (await listen(createAuth())).url;
-  products = await listen(createProducts(authUrl));
-  gateway = (
-    await listen(createGateway({ auth: authUrl, products: products.url }))
-  ).url;
+  platform = await startPlatform();
+  call = platform.call;
+  gateway = platform.gateway.url;
+  authUrl = platform.auth.url;
 });
-afterAll(async () => {
-  await Promise.all(servers.map(stop));
-  await prisma.$disconnect();
-});
+afterAll(stopPlatform);
 
 describe("through the gateway", () => {
   it("registers, logs in, and never shows the password hash", async () => {
-    const { user, token } = await newUser();
+    const { user, token } = await platform.newCompany();
     expect(user).not.toHaveProperty("passwordHash");
     expect((await call("/auth/me", { token })).body.id).toBe(user.id);
     const login = (password: string) =>
@@ -78,7 +29,7 @@ describe("through the gateway", () => {
   });
 
   it("creates a product as the user in a token from another service", async () => {
-    const { token, user } = await newUser();
+    const { token, user } = await platform.newCompany();
     const created = await call("/products", {
       token,
       body: { name: "Desk", priceCents: 12900 },
@@ -104,7 +55,7 @@ describe("through the gateway", () => {
 
 describe("tokens", () => {
   it("are checked by the service itself, not only at the gateway", async () => {
-    const direct = await fetch(`${products.url}/products`, {
+    const direct = await fetch(`${platform.products.url}/products`, {
       headers: { "x-user-id": "1" },
     });
     expect(direct.status).toBe(401);
@@ -115,11 +66,10 @@ describe("tokens", () => {
 
 describe("when a service is in trouble", () => {
   it("down: 503 for its routes, everything else keeps working", async () => {
-    const doomed = await listen(createProducts(authUrl));
+    // Port 1 is never in use. A port we had just closed could be taken by another server.
     const front = await listen(
-      createGateway({ auth: authUrl, products: doomed.url }),
+      createGateway({ auth: authUrl, products: "http://127.0.0.1:1" }),
     );
-    await stop(doomed.server);
     const res = await fetch(`${front.url}/products`);
     expect(res.status).toBe(503);
     expect((await res.json()).error.code).toBe("SERVICE_UNAVAILABLE");
