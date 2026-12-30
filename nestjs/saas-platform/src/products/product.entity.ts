@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   PrimaryGeneratedColumn,
 } from 'typeorm';
 
@@ -15,6 +16,12 @@ export class Product {
 
   @Column('int')
   priceCents: number;
+
+  // The company it belongs to. Postgres itself hides rows of other companies: see the
+  // tenant_isolation policy in the tenants migration, and forTenant() in tenant-db.ts.
+  @Index()
+  @Column('int')
+  tenantId: number;
 
   // Auth-service id of the user who added it. Not a foreign key: users belong to another service.
   @Column('int')

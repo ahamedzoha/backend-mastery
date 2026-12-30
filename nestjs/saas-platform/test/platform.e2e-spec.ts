@@ -1,79 +1,25 @@
-import { createServer, type RequestListener, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { type INestApplication, Logger } from '@nestjs/common';
-import { AuthModule } from '../src/auth/auth.module.js';
-import { GatewayModule } from '../src/gateway/gateway.module.js';
-import { ProductsModule } from '../src/products/products.module.js';
-import { createService } from '../src/shared/service.js';
+import {
+  listenFake,
+  listenGateway,
+  startPlatform,
+  stopPlatform,
+} from './harness.js';
 
-// Nest logs every module and request; only show what goes wrong.
-Logger.overrideLogger(['error', 'fatal']);
-
-// The real services on random ports, talking to each other over HTTP.
-const apps: INestApplication[] = [];
-const fakes: Server[] = [];
-
-async function listen(...service: Parameters<typeof createService>) {
-  const app = await createService(...service);
-  apps.push(app);
-  await app.listen(0);
-  const { port } = app.getHttpServer().address() as AddressInfo;
-  return `http://localhost:${port}`;
-}
-const listenGateway = (urls: Parameters<typeof GatewayModule.register>[0]) =>
-  listen('gateway', GatewayModule.register(urls), { isGateway: true });
-
-/** A stand-in for a service that misbehaves in a way the real ones don't. */
-async function listenFake(handler: RequestListener) {
-  const server = createServer(handler);
-  fakes.push(server);
-  await new Promise<void>((resolve) => server.listen(0, resolve));
-  return `http://localhost:${(server.address() as AddressInfo).port}`;
-}
-
+let platform: Awaited<ReturnType<typeof startPlatform>>;
+let call: typeof platform.call;
 let gateway: string;
 let authUrl: string;
-let productsUrl: string;
-
-async function call(
-  path: string,
-  options: { token?: string; body?: unknown } = {},
-) {
-  const res = await fetch(gateway + path, {
-    method: options.body === undefined ? 'GET' : 'POST',
-    headers: {
-      'content-type': 'application/json',
-      ...(options.token && { authorization: `Bearer ${options.token}` }),
-    },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
-  return { status: res.status, body: (await res.json()) as any };
-}
-
-async function newUser() {
-  const email = `${crypto.randomUUID()}@example.com`;
-  const { body } = await call('/auth/register', {
-    body: { email, password: 'correct-horse-battery', name: 'Ada' },
-  });
-  return { token: body.accessToken as string, user: body.user };
-}
 
 beforeAll(async () => {
-  authUrl = await listen('auth', AuthModule);
-  productsUrl = await listen('products', ProductsModule.register(authUrl));
-  gateway = await listenGateway({ auth: authUrl, products: productsUrl });
+  platform = await startPlatform();
+  ({ call, gateway } = platform);
+  authUrl = platform.auth.url;
 });
-afterAll(async () => {
-  for (const server of fakes) {
-    server.close();
-    server.closeAllConnections();
-  }
-  await Promise.all(apps.map((app) => app.close()));
-});
+afterAll(stopPlatform);
 
 describe('through the gateway', () => {
   it('registers, logs in, and never shows the password hash', async () => {
-    const { user, token } = await newUser();
+    const { user, token } = await platform.newCompany();
     expect(user.id).toEqual(expect.any(Number));
     expect(user).not.toHaveProperty('passwordHash');
     expect((await call('/auth/me', { token })).body).toEqual(user);
@@ -86,10 +32,10 @@ describe('through the gateway', () => {
   });
 
   it('refuses a taken email and bad input with the right codes', async () => {
-    const { user } = await newUser();
+    const { user } = await platform.newCompany();
     const register = (email: string) =>
       call('/auth/register', {
-        body: { email, password: 'correct-horse-battery', name: 'Ada' },
+        body: { ...platform.person('Ada'), company: 'Acme', email },
       });
     const taken = await register(user.email);
     expect(taken.status).toBe(409);
@@ -100,7 +46,7 @@ describe('through the gateway', () => {
   });
 
   it('creates a product as the user in a token from another service', async () => {
-    const { token, user } = await newUser();
+    const { token, user } = await platform.newCompany();
     const created = await call('/products', {
       token,
       body: { name: 'Desk', priceCents: 12900 },
@@ -126,7 +72,7 @@ describe('through the gateway', () => {
 
 describe('tokens', () => {
   it('are checked by the service itself, not only at the gateway', async () => {
-    const direct = await fetch(`${productsUrl}/products`, {
+    const direct = await fetch(`${platform.products.url}/products`, {
       headers: { 'x-user-id': '1' },
     });
     expect(direct.status).toBe(401);

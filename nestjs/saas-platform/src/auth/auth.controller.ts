@@ -7,15 +7,19 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { AuthGuard, type AuthUser } from '../shared/auth.guard.js';
+import { AuthGuard, type AuthUser, OwnerGuard } from '../shared/auth.guard.js';
 import { CurrentUser } from '../shared/current-user.decorator.js';
 import { AuthService } from './auth.service.js';
 import { signingKeys } from './signing-keys.js';
 
-const registerBody = z.object({
+const memberBody = z.object({
   email: z.email().toLowerCase(),
   password: z.string().min(8).max(128),
   name: z.string().trim().min(1).max(100),
+});
+
+const registerBody = memberBody.extend({
+  company: z.string().trim().min(1).max(100),
 });
 
 const loginBody = z.object({
@@ -35,7 +39,7 @@ export class AuthController {
 
   @Post('auth/register')
   register(@Body({ schema: registerBody }) body: z.infer<typeof registerBody>) {
-    return this.auth.register(body.email, body.password, body.name);
+    return this.auth.register(body);
   }
 
   // Logging in doesn't create anything, so 200 rather than POST's default 201.
@@ -49,5 +53,20 @@ export class AuthController {
   @UseGuards(AuthGuard)
   me(@CurrentUser() user: AuthUser) {
     return this.auth.me(user.id);
+  }
+
+  @Get('auth/members')
+  @UseGuards(AuthGuard)
+  members(@CurrentUser() user: AuthUser) {
+    return this.auth.members(user.tenantId);
+  }
+
+  @Post('auth/members')
+  @UseGuards(AuthGuard, OwnerGuard)
+  addMember(
+    @Body({ schema: memberBody }) body: z.infer<typeof memberBody>,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.auth.addMember(user.tenantId, body);
   }
 }
