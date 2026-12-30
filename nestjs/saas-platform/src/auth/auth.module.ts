@@ -2,15 +2,19 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { createLocalJWKSet } from 'jose';
 import { TOKEN_KEYS } from '../shared/auth.guard.js';
-import { dbOptions } from '../shared/db.js';
+import { serviceDbOptions } from '../shared/db.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { signingKeys } from './signing-keys.js';
+import { Tenant } from './tenant.entity.js';
 import { User } from './user.entity.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forRoot({ ...dbOptions, entities: [User] }),
+    TypeOrmModule.forRoot({
+      ...serviceDbOptions('saas_auth'),
+      entities: [Tenant, User],
+    }),
     TypeOrmModule.forFeature([User]),
   ],
   controllers: [AuthController],
